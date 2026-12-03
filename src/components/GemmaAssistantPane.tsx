@@ -69,6 +69,7 @@ import {
 import { deriveSessionTitle, isDefaultSessionTitle } from '../lib/sessionNaming';
 import type { BrowseWorkspaceResult, FileListItem, SymbolHit } from '../types/workspace';
 import {
+  buildSavedCodeIndex,
   extractSnippetSnapshotFromSentContext,
   inferActionKindFromPrompt,
   shouldAutoSaveChildSnippets,
@@ -85,6 +86,7 @@ import type {
   LocalRuntimeConfig,
   SavedSnippetRef,
   SnippetActionKind,
+  SnippetOrigin,
   SupportedLanguage,
 } from '../types/vault';
 import { ChatThreadJumpRail, extractConversationTurns } from './ChatThreadJumpRail';
@@ -115,7 +117,8 @@ interface GemmaAssistantPaneProps {
     code: string,
     language: SupportedLanguage,
     parentSnippetId?: string,
-    actionKind?: SnippetActionKind
+    actionKind?: SnippetActionKind,
+    origin?: SnippetOrigin
   ) => Promise<void>;
   onSaveGeneratedSnippets: (input: {
     parentSnippetId: string;
@@ -382,6 +385,9 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
     }
     return blocks;
   };
+
+  // Code blocks whose exact code is already in Snippets are marked "Saved" instead of offering a duplicate save.
+  const findSavedSnippet = useMemo(() => buildSavedCodeIndex(snippets), [snippets]);
 
   // --- What the model is doing right now (drives the progress indicators and the background badge) --
   const busy = streaming || compacting || gathering;
@@ -1727,9 +1733,14 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                           code,
                           language,
                           turnParentSnippetId,
-                          turnActionKind
+                          turnActionKind,
+                          activeSession
+                            ? { sessionId: activeSession.id, messageId: msg.id, prompt: precedingUser?.content ?? '' }
+                            : undefined
                         )
                       }
+                      findSavedSnippet={findSavedSnippet}
+                      onOpenSavedSnippet={onOpenSnippet}
                     />
                     {isStreamingThis && phase && (
                       <GenerationProgress variant="compact" phase={phase} seconds={waitSeconds} reasoning={runtimeConfig.reasoning !== 'off'} />

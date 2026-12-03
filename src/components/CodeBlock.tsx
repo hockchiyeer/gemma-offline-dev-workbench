@@ -8,6 +8,10 @@ interface CodeBlockProps {
   language?: string;
   showLineNumbers?: boolean;
   onSaveSnippet?: (code: string, language: SupportedLanguage) => void;
+  /** The snippet that already holds exactly this code, if any: the block then shows "Saved" instead of offering to save again. */
+  savedSnippet?: { id: string; title: string } | null;
+  /** Opens a saved snippet in the Snippets tab. */
+  onOpenSavedSnippet?: (id: string) => void;
 }
 
 const TOKEN_CLASSES: Record<TokenType, string> = {
@@ -26,6 +30,8 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
   language,
   showLineNumbers = true,
   onSaveSnippet,
+  savedSnippet,
+  onOpenSavedSnippet,
 }) => {
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -44,7 +50,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
   };
 
   const handleSave = () => {
-    if (!onSaveSnippet) return;
+    if (!onSaveSnippet || savedSnippet) return;
     onSaveSnippet(code, normalizedLang);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -59,7 +65,20 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
           <span className="tabular-nums">{lines.length} lines</span>
         </div>
         <div className="flex items-center gap-1.5">
-          {onSaveSnippet && (
+          {savedSnippet ? (
+            <button
+              type="button"
+              data-testid="snippet-saved-indicator"
+              onClick={() => onOpenSavedSnippet?.(savedSnippet.id)}
+              disabled={!onOpenSavedSnippet}
+              title={`Already saved as "${savedSnippet.title}"${onOpenSavedSnippet ? ' (click to open)' : ''}`}
+              aria-label={`Already saved as ${savedSnippet.title}${onOpenSavedSnippet ? '. Open it in Snippets' : ''}`}
+              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md bg-teal-500/10 px-2.5 py-1 text-xs font-medium text-teal-700 whitespace-nowrap shrink-0 enabled:hover:bg-teal-500/20 dark:text-teal-300"
+            >
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              Saved{onOpenSavedSnippet ? ' · View' : ''}
+            </button>
+          ) : onSaveSnippet && (
             <button
               type="button"
               onClick={handleSave}

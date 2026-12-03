@@ -5,6 +5,9 @@ import type { SupportedLanguage } from '../types/vault';
 interface MarkdownRendererProps {
   content: string;
   onSaveSnippet?: (code: string, language: SupportedLanguage) => void;
+  /** Looks up the snippet that already holds this code (to mark the block as saved). */
+  findSavedSnippet?: (code: string) => { id: string; title: string } | undefined;
+  onOpenSavedSnippet?: (id: string) => void;
 }
 
 export function sanitizeMarkdownHref(rawHref: string): string | null {
@@ -104,6 +107,8 @@ export function slugifyHeading(heading: string): string {
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   content,
   onSaveSnippet,
+  findSavedSnippet,
+  onOpenSavedSnippet,
 }) => {
   const blocks: React.ReactNode[] = [];
   const lines = content.split('\n');
@@ -129,6 +134,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           code={codeLines.join('\n')}
           language={lang}
           onSaveSnippet={onSaveSnippet}
+          savedSnippet={findSavedSnippet?.(codeLines.join('\n')) ?? null}
+          onOpenSavedSnippet={onOpenSavedSnippet}
         />
       );
       continue;

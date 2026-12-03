@@ -57,8 +57,10 @@ import {
 import { createSaveQueue } from './lib/saveQueue';
 import { nextDefaultSessionTitle } from './lib/sessionNaming';
 import {
+  buildSavedCodeIndex,
   createChildSnippets,
   extractFencedCodeBlocks,
+  DIRECT_SAVE_NOTE_PREFIX,
 } from './lib/snippetLineage';
 import { hashText } from './lib/editEngine';
 import type {
@@ -69,6 +71,7 @@ import type {
   LocalRuntimeConfig,
   Project,
   SavedSnippetRef,
+  SnippetOrigin,
   SnippetActionKind,
   SupportedLanguage,
   VaultBackupBundle,
@@ -361,9 +364,16 @@ function AppShell() {
     code: string,
     language: SupportedLanguage,
     parentSnippetId?: string,
-    actionKind?: SnippetActionKind
+    actionKind?: SnippetActionKind,
+    origin?: SnippetOrigin
   ) => {
     const current = workspaceRef.current;
+    // The same code is never saved twice (a double click, or a reply already auto-saved as child snippets).
+    const existing = buildSavedCodeIndex(current?.snippets ?? [])(code);
+    if (existing) {
+      showToast(`Already saved as "${existing.title}"`);
+      return;
+    }
     const parent = parentSnippetId
       ? current?.snippets.find((s) => s.id === parentSnippetId)
       : undefined;
@@ -402,10 +412,11 @@ function AppShell() {
       id: `snip-${crypto.randomUUID()}`,
       projectId: targetProject,
       version: 1,
+      ...(origin ? { origin } : {}),
       title: `${language.toUpperCase()} · ${firstLine}`,
       language,
       code,
-      notes: 'Saved directly from GemmaVault workspace.',
+      notes: `${DIRECT_SAVE_NOTE_PREFIX}.`,
       tags: ['gemma'],
       favorite: false,
       createdAt: now,
@@ -1091,6 +1102,7 @@ function AppShell() {
             {activeTab === 'snippets' && (
               <SnippetsView
                 snippets={workspace.snippets}
+                sessions={workspace.sessions}
                 projects={workspace.projects}
                 activeProjectId={activeProjectId}
                 selectedSnippetId={selectedSnippetId}

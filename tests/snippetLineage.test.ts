@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  buildGroupedSnippetRows,
+  buildSavedCodeIndex,
   buildSnippetTree,
   createChildSnippets,
   extractFencedCodeBlocks,
   inferActionKindFromPrompt,
+  inferSnippetOrigins,
 } from '../src/lib/snippetLineage.ts';
-import type { CodeSnippet } from '../src/types/vault.ts';
+import type { ChatSession, CodeSnippet } from '../src/types/vault.ts';
 
 function makeSnippet(overrides: Partial<CodeSnippet> & { id: string; title: string }): CodeSnippet {
   return {
@@ -156,4 +159,64 @@ test('inferActionKindFromPrompt detects all snippet actions', () => {
   assert.equal(inferActionKindFromPrompt('Write comprehensive unit tests'), 'unit-tests');
   assert.equal(inferActionKindFromPrompt('Translate this into another idiom', 'expand'), 'expand');
   assert.equal(inferActionKindFromPrompt('Make it asynchronous'), 'chat');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Duplicate detection and per-reply grouping
+// ---------------------------------------------------------------------------------------------
+
+const direct = (id: string, code: string, n: number, extra: Partial<CodeSnippet> = {}): CodeSnippet => ({
+  id,
+  projectId: 'p',
+  version: 1,
+  title: id,
+  language: 'cpp',
+  code,
+  notes: 'Saved directly from GemmaVault workspace.',
+  tags: ['gemma'],
+  favorite: false,
+  createdAt: n,
+  updatedAt: n,
+  ...extra,
+});
+
+test('buildSavedCodeIndex finds a snippet holding the same code, ignoring line endings and outer blank space', () => {
+  const find = buildSavedCodeIndex([direct('a', 'int x;\nint y;', 1)]);
+  assert.equal(find('int x;\r\nint y;\n\n')?.id, 'a');
+  assert.equal(find('int x;'), undefined);
+  assert.equal(find('   '), undefined);
+});
+
+test('inferSnippetOrigins matches earlier direct saves to the reply that produced them', () => {
+  const sessions = [
+    {
+      id: 'c1',
+      messages: [
+        { id: 'u1', role: 'user', content: 'write a predictor' },
+        { id: 'a1', role: 'assistant', content: '```bash\ng++ p.cpp\n```\ntext\n```bash\n./p\n```' },
+      ],
+    },
+  ] as unknown as ChatSession[];
+  const snippets = [direct('s1', 'g++ p.cpp', 1), direct('s2', './p', 2), direct('s3', 'unrelated', 3), direct('s4', './p', 4, { parentId: 's1' })];
+  const origins = inferSnippetOrigins(sessions, snippets);
+  assert.deepEqual([...origins.keys()].sort(), ['s1', 's2']);
+  assert.deepEqual(origins.get('s1'), { sessionId: 'c1', messageId: 'a1', prompt: 'write a predictor' });
+});
+
+test('buildGroupedSnippetRows bundles snippets from one reply under a header, with derived snippets nested below', () => {
+  const origin = { sessionId: 'c1', messageId: 'a1', prompt: 'write a predictor' };
+  const snippets = [
+    direct('s1', 'one', 1, { origin }),
+    direct('s2', 'two', 2, { origin }),
+    direct('lone', 'x', 3, { origin: { ...origin, messageId: 'a2' } }),
+    direct('plain', 'y', 4),
+    direct('kid', 'one v2', 5, { parentId: 's1', notes: 'Derived' }),
+  ];
+  const rows = buildGroupedSnippetRows(snippets, snippets);
+  const labels = rows.map((r) => (r.kind === 'group' ? `G:${r.count}:${r.prompt}` : `${r.node.depth}:${r.node.snippet.id}`));
+  assert.deepEqual(labels, ['G:2:write a predictor', '1:s1', '2:kid', '1:s2', '0:lone', '0:plain']);
+  assert.deepEqual(
+    rows.filter((r) => r.kind === 'snippet').map((r) => (r.kind === 'snippet' ? r.groupKey : '')),
+    ['a1', 'a1', 'a1', undefined, undefined]
+  );
 });

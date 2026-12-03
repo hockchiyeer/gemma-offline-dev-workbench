@@ -1,5 +1,5 @@
 import { normalizeLanguage } from './syntax';
-import type { CodeSnippet, SnippetActionKind, SupportedLanguage } from '../types/vault';
+import type { ChatSession, CodeSnippet, SnippetActionKind, SnippetOrigin, SupportedLanguage } from '../types/vault';
 
 export interface ExtractedCodeBlock {
   code: string;
@@ -311,4 +311,109 @@ export function extractSnippetSnapshotFromSentContext(
     language: blocks[0].rawLanguage ? blocks[0].language : normalizeLanguage(headerLang),
     truncated: section.includes('[truncated to fit local context window]'),
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Duplicate detection and per-reply grouping
+// ---------------------------------------------------------------------------------------------
+
+/** Code compared for "is this already saved": line endings and surrounding blank space are ignored. */
+export function normalizeCodeForMatch(code: string): string {
+  return code.replace(/\r\n/g, '\n').trim();
+}
+
+/** A lookup from a code block's text to the snippet that already holds exactly that code. */
+export function buildSavedCodeIndex(snippets: CodeSnippet[]): (code: string) => CodeSnippet | undefined {
+  const byCode = new Map<string, CodeSnippet>();
+  for (const s of snippets) {
+    const key = normalizeCodeForMatch(s.code);
+    if (key && !byCode.has(key)) byCode.set(key, s);
+  }
+  return (code) => byCode.get(normalizeCodeForMatch(code));
+}
+
+/** Prefix of the note written when a code block is saved on its own (not derived from a snippet). */
+export const DIRECT_SAVE_NOTE_PREFIX = 'Saved directly from GemmaVault workspace';
+
+/**
+ * Finds the chat reply behind snippets that were saved before `origin` was recorded: a snippet saved
+ * directly from a code block is matched to the assistant message that contains exactly that code.
+ * Nothing is written; the result is only used to group the list.
+ */
+export function inferSnippetOrigins(sessions: ChatSession[], snippets: CodeSnippet[]): Map<string, SnippetOrigin> {
+  const out = new Map<string, SnippetOrigin>();
+  const wanted = snippets.filter((s) => !s.origin && !s.parentId && s.notes.startsWith(DIRECT_SAVE_NOTE_PREFIX));
+  if (wanted.length === 0) return out;
+  const byCode = new Map<string, SnippetOrigin>();
+  for (const session of sessions) {
+    session.messages.forEach((msg, i) => {
+      if (msg.role !== 'assistant' || !msg.content) return;
+      let prompt = '';
+      for (let k = i - 1; k >= 0; k--) {
+        if (session.messages[k].role === 'user') {
+          prompt = session.messages[k].content;
+          break;
+        }
+      }
+      for (const block of extractFencedCodeBlocks(msg.content)) {
+        const key = normalizeCodeForMatch(block.code);
+        if (key && !byCode.has(key)) byCode.set(key, { sessionId: session.id, messageId: msg.id, prompt });
+      }
+    });
+  }
+  for (const s of wanted) {
+    const hit = byCode.get(normalizeCodeForMatch(s.code));
+    if (hit) out.set(s.id, hit);
+  }
+  return out;
+}
+
+export type SnippetListRow =
+  | { kind: 'group'; key: string; prompt: string; count: number }
+  | { kind: 'snippet'; node: SnippetTreeNode; groupKey?: string };
+
+/**
+ * The snippet tree with top-level snippets saved from the same chat reply bundled under one group
+ * header (members, and anything derived from them, are indented one level). A reply with a single
+ * saved snippet is left as a plain row.
+ */
+export function buildGroupedSnippetRows(
+  visibleSnippets: CodeSnippet[],
+  allSnippets: CodeSnippet[] = visibleSnippets,
+  inferred: Map<string, SnippetOrigin> = new Map()
+): SnippetListRow[] {
+  const nodes = buildSnippetTree(visibleSnippets, allSnippets);
+  const subtrees: SnippetTreeNode[][] = [];
+  for (const node of nodes) {
+    if (node.depth === 0 || subtrees.length === 0) subtrees.push([node]);
+    else subtrees[subtrees.length - 1].push(node);
+  }
+  const originOf = (n: SnippetTreeNode): SnippetOrigin | undefined =>
+    n.snippet.parentId ? undefined : n.snippet.origin ?? inferred.get(n.snippet.id);
+  const members = new Map<string, SnippetTreeNode[][]>();
+  for (const tree of subtrees) {
+    const o = originOf(tree[0]);
+    if (!o) continue;
+    const list = members.get(o.messageId);
+    if (list) list.push(tree);
+    else members.set(o.messageId, [tree]);
+  }
+  const rows: SnippetListRow[] = [];
+  const emitted = new Set<string>();
+  for (const tree of subtrees) {
+    const o = originOf(tree[0]);
+    const group = o ? members.get(o.messageId) : undefined;
+    if (!o || !group || group.length < 2) {
+      for (const node of tree) rows.push({ kind: 'snippet', node });
+      continue;
+    }
+    if (emitted.has(o.messageId)) continue;
+    emitted.add(o.messageId);
+    rows.push({ kind: 'group', key: o.messageId, prompt: o.prompt, count: group.length });
+    const ordered = [...group].sort((a, b) => a[0].snippet.createdAt - b[0].snippet.createdAt);
+    for (const member of ordered) {
+      for (const node of member) rows.push({ kind: 'snippet', node: { ...node, depth: node.depth + 1 }, groupKey: o.messageId });
+    }
+  }
+  return rows;
 }

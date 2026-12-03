@@ -36,9 +36,19 @@ export type SnippetActionKind =
   | 'edit'
   | 'chat';
 
+/** Where a snippet saved from a chat reply came from; snippets sharing a messageId are shown together. */
+export interface SnippetOrigin {
+  sessionId: string;
+  messageId: string;
+  /** The user prompt that produced the reply (shown as the group title). */
+  prompt: string;
+}
+
 export interface CodeSnippet {
   id: string;
   projectId: string;
+  /** Set when saved from a chat reply, so snippets from one reply can be bundled in the Snippets tab. */
+  origin?: SnippetOrigin;
   /** Optional parent snippet ID when derived from an existing snippet. */
   parentId?: string;
   /** AI action or origin that created this derived snippet. */
