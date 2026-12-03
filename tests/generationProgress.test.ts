@@ -343,7 +343,7 @@ async function waitUntil(cond: () => boolean, what: string, ms = 6000) {
     await settle(25);
   }
 }
-const sendButton = (c: HTMLElement) => c.querySelector('button[aria-label="Send prompt"]') as HTMLButtonElement | null;
+const sendButton = (c: HTMLElement) => c.querySelector('button[aria-label="Send prompt to local Gemma"]') as HTMLButtonElement | null;
 const progress = (c: HTMLElement, phase?: GenerationPhase) =>
   c.querySelector(`[data-testid="generation-progress"]${phase ? `[data-phase="${phase}"]` : ''}`) as HTMLElement | null;
 const replyStored = (h: Harness) => h.sessions()[0].messages.some((m) => m.role === 'assistant' && m.content.includes(FINAL_TEXT));
