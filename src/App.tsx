@@ -14,6 +14,10 @@ import {
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { DocsView } from './components/DocsView';
 import { GemmaAssistantPane } from './components/GemmaAssistantPane';
+import { KeepAlive } from './components/KeepAlive';
+import { NavActivityDot } from './components/NavActivityDot';
+import { useBackgroundActivity } from './lib/useBackgroundActivity';
+import { useUnloadGuard } from './lib/useUnloadGuard';
 import { LocalGemmaSetupModal } from './components/LocalGemmaSetupModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RuntimeStatusBar } from './components/RuntimeStatusBar';
@@ -85,6 +89,14 @@ function AppShell() {
   const [workspace, setWorkspace] = useState<DecryptedWorkspaceData | null>(null);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('assistant');
+  // Gemma keeps answering while another page is open; this drives the badge on its tab and a
+  // reload/close confirmation (a reload is the one thing that still stops an answer).
+  const gemmaActivity = useBackgroundActivity(activeTab === 'assistant');
+  useUnloadGuard(gemmaActivity.busy);
+  const gemmaBadge = (id: string) =>
+    id === 'assistant' && activeTab !== 'assistant' && (gemmaActivity.busy || gemmaActivity.ready) ? (
+      <NavActivityDot state={gemmaActivity.busy ? 'working' : 'ready'} />
+    ) : null;
   const [activeProjectId, setActiveProjectId] = useState<string>('all');
   const [activeSessionId, setActiveSessionId] = useState<string>('');
   const [selectedSnippetId, setSelectedSnippetId] = useState<string | null>(null);
@@ -851,7 +863,10 @@ function AppShell() {
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
-                {item.label}
+                <span className="inline-flex items-center gap-1.5">
+                  {item.label}
+                  {gemmaBadge(item.id)}
+                </span>
                 {active && (
                   <span className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-teal-600 dark:bg-teal-400" />
                 )}
@@ -1046,7 +1061,8 @@ function AppShell() {
           )}
 
           <div className="min-h-0 flex-1 overflow-hidden">
-            {activeTab === 'assistant' && (
+            {/* Kept mounted (hidden) on other tabs: unmounting would abort a streaming answer and lose the draft. */}
+            <KeepAlive active={activeTab === 'assistant'}>
               <GemmaAssistantPane
                 sessions={workspace.sessions}
                 activeSessionId={activeSessionId}
@@ -1068,8 +1084,9 @@ function AppShell() {
                 onOpenSnippet={handleOpenSnippet}
                 queuedPrompt={queuedPrompt}
                 onClearQueuedPrompt={() => setQueuedPrompt(null)}
+                onActivityChange={gemmaActivity.report}
               />
-            )}
+            </KeepAlive>
 
             {activeTab === 'snippets' && (
               <SnippetsView
@@ -1140,7 +1157,10 @@ function AppShell() {
                   : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
-              <Icon className="h-5 w-5" />
+              <span className="relative">
+                <Icon className="h-5 w-5" />
+                <span className="absolute -right-1.5 -top-1">{gemmaBadge(item.id)}</span>
+              </span>
               <span>{item.label}</span>
             </button>
           );

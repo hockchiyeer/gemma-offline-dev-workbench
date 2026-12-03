@@ -62,6 +62,11 @@ export interface SymbolHit {
   path: string;
   line: number;
   signature: string;
+  /**
+   * True for a JS/TS declaration made inside other code (a handler or helper inside a component or
+   * function) rather than at file level. Search still uses these names; the repo map leaves them out.
+   */
+  nested?: boolean;
 }
 
 export type SearchMode = 'lexical' | 'semantic' | 'hybrid';

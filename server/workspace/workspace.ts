@@ -426,10 +426,10 @@ export function createWorkspaceManager(options: WorkspaceManagerOptions = {}) {
       return { hits, mode: usedSemantic ? (lexical.length > 0 ? 'hybrid' : 'semantic') : 'lexical' };
     },
 
-    repoMap(rawRoot: string, maxTokens = 800, focus: string[] = []): RepoMapResult {
+    repoMap(rawRoot: string, maxTokens = 800, focus: string[] = [], query?: string): RepoMapResult {
       const st = fresh(get(rawRoot));
       const safeFocus = focus.filter((p) => typeof p === 'string' && !isDeniedPath(p)).slice(0, 20);
-      return renderRepoMap(st.scan.files, Math.max(100, Math.min(4000, maxTokens)), safeFocus);
+      return renderRepoMap(st.scan.files, Math.max(100, Math.min(4000, maxTokens)), safeFocus, query);
     },
 
     async git(rawRoot: string, op: GitOp): Promise<GitResult> {

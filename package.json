@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "tsx server.ts",
+    "prestart": "node scripts/ensure-build.mjs",
     "start": "tsx server.ts --production",
     "build": "vite build",
     "preview": "vite preview",

@@ -21,7 +21,7 @@ Pick the row that matches your situation. Every command below is safe to re-run:
 | --- | --- |
 | **First time, Windows** | Double-click `setup-and-start.bat`. It installs npm packages, sets up Ollama + a Gemma model, builds, starts the server and opens the browser. |
 | **First time, macOS / Linux** | Install Ollama yourself (the setup script prints the exact command), then:<br>`npm install` → `npm run setup:gemma` → `npm run build` → `npm start` |
-| **Every later run** | `npm start` (then open <http://localhost:3000>). Ollama and the model are already installed, so no setup and no build are needed unless the code changed. |
+| **Every later run** | `npm start` (then open <http://localhost:3000>). Ollama and the model are already installed, so no setup is needed. `npm start` rebuilds `dist/` automatically when the sources are newer than the last build. |
 | **Developing the app** | `npm run dev` (hot reload) instead of build + start. |
 | **Just check, change nothing** | `npm run setup:gemma -- --check` |
 

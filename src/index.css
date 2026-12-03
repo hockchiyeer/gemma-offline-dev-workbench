@@ -64,3 +64,24 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Indeterminate progress: a segment that sweeps across its track while the model is working. */
+@keyframes gv-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+.gv-indeterminate-bar {
+  animation: gv-indeterminate 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gv-indeterminate-bar {
+    animation: none;
+    transform: none;
+    width: 100%;
+    opacity: 0.55;
+  }
+}

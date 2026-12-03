@@ -1,4 +1,5 @@
 import type { EmbeddingSetting, SymbolHit, SymbolKind } from '../types/workspace.ts';
+import { SAFETY_MARGIN, estimateTokens } from './tokenEstimate.ts';
 
 export class WorkspaceError extends Error {
   status: number;
@@ -286,6 +287,7 @@ export function extractSymbols(relPath: string, language: string, content: strin
         path: relPath,
         line: i + 1,
         signature: line.trim().replace(/\s*\{\s*$/, '').slice(0, 140),
+        ...((language === 'typescript' || language === 'javascript') && /^\s/.test(line) ? { nested: true } : {}),
       });
       break;
     }
@@ -527,7 +529,53 @@ function posixNormalizeJoin(dir: string, rel: string): string {
   return out.join('/');
 }
 
-function importTarget(from: string, spec: string, files: Map<string, FileEntry>): string | null {
+const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const joinPath = (dir: string, rest: string) => (dir ? `${dir}/${rest}` : rest);
+
+/** Dotted module suffix -> file for every .py file ("pkg.util" -> "src/pkg/util.py"); the shortest path wins ties. */
+function buildPyIndex(files: Map<string, FileEntry>): Map<string, string> {
+  const idx = new Map<string, string>();
+  for (const p of files.keys()) {
+    if (!p.endsWith('.py')) continue;
+    const parts = p.slice(0, -3).replace(/\/__init__$/, '').split('/');
+    for (let i = 0; i < parts.length - 1; i++) {
+      // only multi-segment suffixes: a bare "util" would match unrelated modules and third-party packages
+      const key = parts.slice(i).join('.');
+      const prev = idx.get(key);
+      if (!prev || p.length < prev.length || (p.length === prev.length && p < prev)) idx.set(key, p);
+    }
+  }
+  return idx;
+}
+
+function pythonTarget(from: string, spec: string, files: Map<string, FileEntry>, pyIndex: Map<string, string>): string | null {
+  const dots = spec.match(/^\.*/)![0].length;
+  const rest = spec.slice(dots);
+  const tryModule = (dir: string, mod: string): string | null => {
+    if (!mod) return files.has(joinPath(dir, '__init__.py')) ? joinPath(dir, '__init__.py') : null;
+    const base = joinPath(dir, mod.replace(/\./g, '/'));
+    for (const c of [`${base}.py`, `${base}/__init__.py`]) if (files.has(c)) return c;
+    return null;
+  };
+  if (dots > 0) {
+    // "from .x" is the importer's own package; each extra dot goes one package up.
+    let dir = dirOf(from);
+    for (let i = 1; i < dots; i++) dir = dirOf(dir);
+    return tryModule(dir, rest);
+  }
+  // Absolute: from the repository root, then from the importer's folder and its ancestors (script and
+  // src/ layouts), then by unique multi-segment suffix.
+  const fromRoot = tryModule('', rest);
+  if (fromRoot) return fromRoot;
+  for (let dir = dirOf(from); dir; dir = dirOf(dir)) {
+    const hit = tryModule(dir, rest);
+    if (hit) return hit;
+  }
+  return rest.includes('.') ? (pyIndex.get(rest) ?? null) : null;
+}
+
+function importTarget(from: string, spec: string, files: Map<string, FileEntry>, pyIndex?: Map<string, string>): string | null {
+  if (from.endsWith('.py')) return pythonTarget(from, spec, files, pyIndex ?? buildPyIndex(files));
   if (!spec.startsWith('.')) return null;
   const base = posixNormalizeJoin(posixDirname(from), spec);
   const candidates = [
@@ -540,11 +588,20 @@ function importTarget(from: string, spec: string, files: Map<string, FileEntry>)
   return null;
 }
 
-export function rankFiles(files: Map<string, FileEntry>, focus: string[] = []): FileEntry[] {
+/**
+ * Weights for words of the question that appear in a file's path or declared symbol names. They sit
+ * beside centrality (about 0-8) and the focus boost (+10): a question outweighs "this file is imported
+ * a lot", but not "the user pointed at this file".
+ */
+const QUERY_PATH_WEIGHT = 2.5;
+const QUERY_SYMBOL_WEIGHT = 1.2;
+
+export function rankFiles(files: Map<string, FileEntry>, focus: string[] = [], query?: string): FileEntry[] {
   const inbound = new Map<string, number>();
+  const pyIndex = [...files.keys()].some((p) => p.endsWith('.py')) ? buildPyIndex(files) : undefined;
   for (const f of files.values()) {
     for (const spec of f.imports) {
-      const target = importTarget(f.path, spec, files);
+      const target = importTarget(f.path, spec, files, pyIndex);
       if (target && target !== f.path) inbound.set(target, (inbound.get(target) ?? 0) + 1);
     }
   }
@@ -552,6 +609,7 @@ export function rankFiles(files: Map<string, FileEntry>, focus: string[] = []): 
   const oldest = Math.min(newest, ...[...files.values()].map((f) => f.mtimeMs));
   const span = Math.max(1, newest - oldest);
   const focusSet = new Set(focus);
+  const terms = query ? queryTerms(query) : [];
   const score = (f: FileEntry) => {
     let s = Math.log2(1 + (inbound.get(f.path) ?? 0)) * 2;
     s += ((f.mtimeMs - oldest) / span) * 1.5;
@@ -559,6 +617,12 @@ export function rankFiles(files: Map<string, FileEntry>, focus: string[] = []): 
     else if (focus.some((p) => posixDirname(p) === posixDirname(f.path))) s += 1.5;
     if (/(^|\/)(index|main|app|server)\.[a-z]+$/.test(f.path)) s += 1;
     if (/(^|\/)(tests?|__tests__|spec)\//.test(f.path) || /\.(test|spec)\./.test(f.path)) s -= 1.5;
+    if (terms.length > 0) {
+      const pathTokens = new Set(tokenize(f.path));
+      const symbolTokens = new Set(f.symbols.flatMap((x) => tokenize(x.name)));
+      s += Math.min(3, terms.filter((t) => pathTokens.has(t)).length) * QUERY_PATH_WEIGHT;
+      s += Math.min(4, terms.filter((t) => symbolTokens.has(t)).length) * QUERY_SYMBOL_WEIGHT;
+    }
     return s;
   };
   return [...files.values()]
@@ -566,28 +630,72 @@ export function rankFiles(files: Map<string, FileEntry>, focus: string[] = []): 
     .sort((a, b) => score(b) - score(a) || a.path.localeCompare(b.path));
 }
 
-export function renderRepoMap(files: Map<string, FileEntry>, maxTokens: number, focus: string[] = []): { text: string; files: number; symbols: number } {
-  const maxChars = Math.max(400, Math.floor(maxTokens * 3.2));
-  const ranked = rankFiles(files, focus);
+/** Share of the map's token budget spent on files shown with their symbols; the rest lists more paths. */
+const MAP_DETAIL_SHARE = 0.6;
+const MAP_MAX_LISTED_PATHS = 150;
+
+/** Symbols worth showing for a file: file-level ones (not handlers declared inside other code). */
+function mapSymbols(f: FileEntry): SymbolHit[] {
+  const top = f.symbols.filter((s) => s.kind !== 'method' || f.language !== 'typescript');
+  const fileLevel = top.filter((s) => !s.nested);
+  return (fileLevel.length > 0 ? fileLevel : top).slice(0, 12);
+}
+
+/**
+ * A budgeted outline of the project, most relevant files first. A few top files are shown with their
+ * symbols, then the remaining budget lists many more files by path, so a small context window still sees
+ * what exists. The budget is measured in tokens with the shared estimator (not characters), so
+ * non-Latin text cannot overflow it.
+ */
+export function renderRepoMap(
+  files: Map<string, FileEntry>,
+  maxTokens: number,
+  focus: string[] = [],
+  query?: string
+): { text: string; files: number; symbols: number } {
+  const budget = Math.max(100, Math.floor(maxTokens));
+  const cost = (t: string) => Math.ceil(estimateTokens(t) * SAFETY_MARGIN) + 1;
+  const ranked = rankFiles(files, focus, query);
+  const detailBudget = Math.floor(budget * MAP_DETAIL_SHARE);
   const out: string[] = [];
+  const tail: FileEntry[] = [];
   let used = 0;
   let nFiles = 0;
   let nSyms = 0;
-  for (const f of ranked) {
-    const top = f.symbols.filter((s) => s.kind !== 'method' || f.language !== 'typescript').slice(0, 12);
-    const block = [f.path, ...top.map((s) => `  ${s.signature.slice(0, 100)}`)].join('\n');
-    if (used + block.length + 1 > maxChars) {
-      if (nFiles === 0) continue;
+  let i = 0;
+  for (; i < ranked.length; i++) {
+    const f = ranked[i];
+    const syms = mapSymbols(f);
+    const block = [f.path, ...syms.map((s) => `  ${s.signature.slice(0, 100)}`)].join('\n');
+    // The top file may use the whole budget (tiny windows still show it); later ones share the detail part.
+    if (used + cost(block) > (nFiles === 0 ? budget : detailBudget)) {
+      if (nFiles === 0) {
+        tail.push(f); // too big to show in detail at all: still list its path
+        continue;
+      }
       break;
     }
     out.push(block);
-    used += block.length + 1;
+    used += cost(block);
     nFiles++;
-    nSyms += top.length;
+    nSyms += syms.length;
   }
-  const remaining = ranked.length - nFiles;
+  const candidates = [...tail, ...ranked.slice(i)];
+  const listed: string[] = [];
+  const reserve = 12; // the "plus N more" footer
+  const prefix = cost('Also: ');
+  let tailCost = prefix;
+  for (const f of candidates) {
+    if (listed.length >= MAP_MAX_LISTED_PATHS) break;
+    const c = cost(`${f.path}, `) - 1;
+    if (used + tailCost + c + reserve > budget) break;
+    listed.push(f.path);
+    tailCost += c;
+  }
+  if (listed.length > 0) out.push(`Also: ${listed.join(', ')}`);
+  const remaining = ranked.length - nFiles - listed.length;
   if (remaining > 0) out.push(`… plus ${remaining} more source files not shown`);
-  return { text: out.join('\n'), files: nFiles, symbols: nSyms };
+  return { text: out.join('\n'), files: nFiles + listed.length, symbols: nSyms };
 }
 
 /** Subsequence-aware path scoring for @-mention autocomplete. Higher is better; 0 = no match. */

@@ -925,10 +925,10 @@ export class BrowserWorkspaceConnection implements WorkspaceConnectionLike {
     return { hits, mode: usedSemantic ? (lexical.length > 0 ? 'hybrid' : 'semantic') : 'lexical' };
   }
 
-  async repoMap(maxTokens = 800, focus: string[] = [], signal?: AbortSignal): Promise<RepoMapResult> {
+  async repoMap(maxTokens = 800, focus: string[] = [], signal?: AbortSignal, query?: string): Promise<RepoMapResult> {
     const st = await this.fresh(signal);
     const safeFocus = focus.filter((p) => typeof p === 'string' && !isDeniedPath(p)).slice(0, 20);
-    return renderRepoMap(st.scan.files, Math.max(100, Math.min(4000, maxTokens)), safeFocus);
+    return renderRepoMap(st.scan.files, Math.max(100, Math.min(4000, maxTokens)), safeFocus, query);
   }
 
   async git(_gitOp: GitOp): Promise<GitResult> {

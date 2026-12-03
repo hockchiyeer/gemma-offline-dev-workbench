@@ -93,6 +93,7 @@ import { ContextBar } from './ContextBar';
 import { EditProposalCard, type ApplyEditArgs, type SaveVersionArgs } from './EditProposalCard';
 import { useConfirm } from './ConfirmDialog';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { GenerationProgress, type GenerationPhase } from './GenerationProgress';
 import { MentionPopup, mentionOptionId } from './MentionPopup';
 import { WorkspaceBar, type WorkspacePreview } from './WorkspaceBar';
 
@@ -143,6 +144,8 @@ interface GemmaAssistantPaneProps {
     actionKind?: SnippetActionKind;
   } | null;
   onClearQueuedPrompt: () => void;
+  /** Called with true when a request starts working and false when it finishes (for background badges). */
+  onActivityChange?: (working: boolean) => void;
 }
 
 const isAbortError = (err: unknown): boolean =>
@@ -169,6 +172,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
   onSaveEditAsVersion,
   queuedPrompt,
   onClearQueuedPrompt,
+  onActivityChange,
 }) => {
   const confirm = useConfirm();
   const [input, setInput] = useState('');
@@ -378,6 +382,36 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
     }
     return blocks;
   };
+
+  // --- What the model is doing right now (drives the progress indicators and the background badge) --
+  const busy = streaming || compacting || gathering;
+  const phase: GenerationPhase | null = !busy
+    ? null
+    : gathering
+    ? 'reading'
+    : compacting
+    ? 'condensing'
+    : !modelLoaded
+    ? 'loading'
+    : streamingDraft?.text
+    ? 'writing'
+    : 'thinking';
+  const activityRef = useRef(onActivityChange);
+  activityRef.current = onActivityChange;
+  // Report only real transitions: the initial idle state is not news, and a stray "false" before
+  // the first "true" would confuse the page's background badge.
+  const reportedBusy = useRef(false);
+  useEffect(() => {
+    if (reportedBusy.current === busy) return;
+    reportedBusy.current = busy;
+    activityRef.current?.(busy);
+  }, [busy]);
+  useEffect(
+    () => () => {
+      if (reportedBusy.current) activityRef.current?.(false);
+    },
+    []
+  );
 
   // --- Project folder (workspace) -------------------------------------------------------------
   const embedding = useMemo(
@@ -1152,7 +1186,8 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-[#0B1120]">
+    <div className="relative flex h-full min-h-0 flex-col bg-slate-50 dark:bg-[#0B1120]">
+      {phase && <GenerationProgress variant="bar" phase={phase} seconds={waitSeconds} />}
       {/* Runtime Status & Session Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1696,6 +1731,9 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                         )
                       }
                     />
+                    {isStreamingThis && phase && (
+                      <GenerationProgress variant="compact" phase={phase} seconds={waitSeconds} reasoning={runtimeConfig.reasoning !== 'off'} />
+                    )}
                     {msg.edits && !isStreamingThis && (
                       <EditProposalCard
                         proposal={msg.edits}
@@ -1758,17 +1796,12 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                   </div>
                 ) : isStreamingThis ? (
                   <div className="space-y-2 font-mono text-xs text-slate-500 dark:text-slate-400">
-                    <p>
-                      {gathering
-                        ? `Reading project files… ${waitSeconds}s`
-                        : compacting
-                        ? `Condensing earlier turns into a summary… ${waitSeconds}s`
-                        : !modelLoaded
-                        ? `Loading model into memory… ${waitSeconds}s (first request after idle can take a minute)`
-                        : thinkingText
-                          ? `Reasoning… ${waitSeconds}s`
-                          : `Generating… ${waitSeconds}s`}
-                    </p>
+                    <GenerationProgress
+                      variant="full"
+                      phase={phase ?? 'thinking'}
+                      seconds={waitSeconds}
+                      reasoning={runtimeConfig.reasoning !== 'off'}
+                    />
                     {thinkingText && (
                       <details className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
                         <summary className="cursor-pointer select-none">Show reasoning</summary>
@@ -2153,7 +2186,10 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                 aria-label="Stop generation"
                 className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-red-600 text-white hover:bg-red-500"
               >
-                <Square className="h-4 w-4 fill-current" />
+                <span className="relative flex h-6 w-6 items-center justify-center" aria-hidden="true">
+                  <span className="absolute inset-0 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />
+                  <Square className="h-2.5 w-2.5 fill-current" />
+                </span>
               </button>
             ) : (
               <button

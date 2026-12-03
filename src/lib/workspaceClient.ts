@@ -24,7 +24,7 @@ export interface WorkspaceConnectionLike {
   read(path: string, startLine?: number, endLine?: number, signal?: AbortSignal): Promise<FileRead>;
   symbols(query: string, limit?: number, signal?: AbortSignal): Promise<SymbolHit[]>;
   search(query: string, mode?: SearchMode, limit?: number, signal?: AbortSignal): Promise<SearchResult>;
-  repoMap(maxTokens?: number, focus?: string[], signal?: AbortSignal): Promise<RepoMapResult>;
+  repoMap(maxTokens?: number, focus?: string[], signal?: AbortSignal, query?: string): Promise<RepoMapResult>;
   git(gitOp: GitOp, signal?: AbortSignal): Promise<GitResult>;
 }
 
@@ -198,8 +198,8 @@ export class WorkspaceConnection implements WorkspaceConnectionLike {
     );
   }
 
-  repoMap(maxTokens = 800, focus: string[] = [], signal?: AbortSignal): Promise<RepoMapResult> {
-    return this.call<RepoMapResult>('map', { maxTokens, focus }, signal);
+  repoMap(maxTokens = 800, focus: string[] = [], signal?: AbortSignal, query?: string): Promise<RepoMapResult> {
+    return this.call<RepoMapResult>('map', { maxTokens, focus, query }, signal);
   }
 
   git(gitOp: GitOp, signal?: AbortSignal): Promise<GitResult> {

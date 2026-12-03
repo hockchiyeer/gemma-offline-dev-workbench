@@ -59,7 +59,8 @@ export async function handleWorkspaceOp(
       return manager.repoMap(
         root,
         num(body.maxTokens, 800),
-        Array.isArray(body.focus) ? body.focus.map((x) => str(x, 500)) : []
+        Array.isArray(body.focus) ? body.focus.map((x) => str(x, 500)) : [],
+        typeof body.query === 'string' && body.query.trim() ? str(body.query, 400) : undefined
       );
     case 'git':
       return manager.git(root, body.gitOp === 'diff' ? 'diff' : 'status');

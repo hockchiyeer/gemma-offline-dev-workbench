@@ -369,7 +369,7 @@ export async function gatherWorkspaceContext(opts: GatherWorkspaceOptions): Prom
   const workspaceName = workspace.name || parseBrowserWorkspaceName(workspace.path);
   if (workspace.repoMap && mapTokens >= 100) {
     try {
-      const mapRes = await conn.repoMap(mapTokens, [...coveredPaths], signal);
+      const mapRes = await conn.repoMap(mapTokens, [...coveredPaths], signal, question);
       if (mapRes.text.trim()) {
         const label = `${workspaceName} outline (${mapRes.files} files, ${mapRes.symbols} symbols)`;
         const content = fenced(mapRes.text, 'text');
