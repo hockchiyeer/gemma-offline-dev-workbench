@@ -272,24 +272,30 @@ interface Harness {
   container: HTMLElement;
   sessions: () => ChatSession[];
   setActive: (v: boolean) => Promise<void>;
-  activity: () => { busy: boolean; ready: boolean };
-  calls: boolean[];
+  /** Last status the pane reported to the app shell (null when idle). */
+  status: () => { active: true; label: string; waitSeconds: number; sessionId: string | null } | null;
+  calls: Array<boolean>;
   unmount: () => Promise<void>;
 }
 
-/** The pane wrapped the way App wraps it: `keepAlive` true = KeepAlive, false = the old conditional mount. */
-async function mountPane(keepAlive: boolean): Promise<Harness> {
+/**
+ * The pane wrapped the way App wraps it: `keepMounted` true = hidden with CSS while another tab is
+ * open (the pane stays mounted); false = the old conditional mount that discards it.
+ */
+async function mountPane(keepMounted: boolean): Promise<Harness> {
   let latest: ChatSession[] = [baseSession()];
   let setActiveFn: (v: boolean) => void = () => {};
-  let act_ = { busy: false, ready: false };
+  let status: Harness['status'] extends () => infer R ? R : never = null;
   const calls: boolean[] = [];
   const App: React.FC = () => {
     const [sessions, setSessions] = useState<ChatSession[]>([baseSession()]);
     const [active, setActive] = useState(true);
     latest = sessions;
     setActiveFn = setActive;
-    const activity = useBackgroundActivity(active);
-    act_ = { busy: activity.busy, ready: activity.ready };
+    const onGeneratingChange = React.useCallback((s: typeof status) => {
+      status = s;
+      calls.push(s !== null);
+    }, []);
     const pane = React.createElement(GemmaAssistantPane, {
       sessions,
       activeSessionId: 'chat-1',
@@ -309,15 +315,16 @@ async function mountPane(keepAlive: boolean): Promise<Harness> {
       onSaveSnippetFromCode: async () => {},
       onSaveGeneratedSnippets: async () => [],
       onClearQueuedPrompt: () => {},
-      onActivityChange: (working: boolean) => {
-        calls.push(working);
-        activity.report(working);
-      },
+      onGeneratingChange,
     } as never);
     return React.createElement(
       ConfirmProvider,
       null,
-      keepAlive ? React.createElement(KeepAlive, { active }, pane) : active ? pane : React.createElement('div', { 'data-testid': 'other-page' }, 'Other page')
+      keepMounted
+        ? React.createElement('div', { 'data-testid': 'pane-wrap', className: active ? 'h-full' : 'hidden' }, pane)
+        : active
+          ? pane
+          : React.createElement('div', { 'data-testid': 'other-page' }, 'Other page')
     );
   };
   const r = await render(React.createElement(App));
@@ -325,7 +332,7 @@ async function mountPane(keepAlive: boolean): Promise<Harness> {
     container: r.container,
     sessions: () => latest,
     setActive: (v) => act(async () => setActiveFn(v)),
-    activity: () => act_,
+    status: () => status,
     calls,
     unmount: r.unmount,
   };
@@ -344,8 +351,7 @@ async function waitUntil(cond: () => boolean, what: string, ms = 6000) {
   }
 }
 const sendButton = (c: HTMLElement) => c.querySelector('button[aria-label="Send prompt to local Gemma"]') as HTMLButtonElement | null;
-const progress = (c: HTMLElement, phase?: GenerationPhase) =>
-  c.querySelector(`[data-testid="generation-progress"]${phase ? `[data-phase="${phase}"]` : ''}`) as HTMLElement | null;
+const statusBar = (c: HTMLElement) => c.querySelector('[data-testid="generation-progress-bar"]') as HTMLElement | null;
 const replyStored = (h: Harness) => h.sessions()[0].messages.some((m) => m.role === 'assistant' && m.content.includes(FINAL_TEXT));
 
 async function ask(h: Harness, text: string) {
@@ -354,85 +360,73 @@ async function ask(h: Harness, text: string) {
   await act(async () => sendButton(h.container)!.click());
 }
 
-test('while the model works, the page shows a moving indicator that follows each phase and clears when done', async () => {
+test('while the model works, the composer shows a live status bar with elapsed time and View live response, and clears when done', async () => {
   const h = await mountPane(true);
   try {
-    assert.equal(progress(h.container), null, 'nothing is shown while idle');
-    assert.equal(h.container.querySelector('[data-testid="generation-bar"]'), null);
+    assert.equal(statusBar(h.container), null, 'nothing is shown while idle');
+    assert.equal(h.status(), null);
 
     await ask(h, 'Explain retries');
 
-    // 1. loading the model: full panel in the reply bubble, top bar, spinning Stop button
-    await waitUntil(() => !!progress(h.container, 'loading'), 'the loading phase');
-    const panel = progress(h.container, 'loading')!;
-    assert.match(textOf(panel), /Loading the model into memory/);
-    assert.ok(panel.querySelector('.gv-indeterminate-bar'), 'animated bar inside the panel');
-    assert.ok(h.container.querySelector('[data-testid="generation-bar"]'), 'a thin bar across the top of the page, visible while scrolled');
-    const stop = h.container.querySelector('button[aria-label="Stop generation"], button[aria-label="Stop generating"]') as HTMLElement | null;
-    assert.ok(stop, 'the Stop button is there');
-    assert.ok(stop!.querySelector('.animate-spin'), 'and it spins while work is in progress');
-    assert.deepEqual([...panel.querySelectorAll('[data-step-state]')].map((e) => e.getAttribute('data-step-state')), ['done', 'active', 'pending', 'pending']);
+    await waitUntil(() => !!statusBar(h.container), 'the status bar to appear on send');
+    const bar = statusBar(h.container)!;
+    assert.match(textOf(bar), /\d+s/, 'elapsed time is shown beside the status label');
+    assert.match(textOf(bar), /View live response/);
+    assert.ok(bar.querySelector('[role="progressbar"]'), 'an animated progress bar is rendered');
+    assert.ok(bar.querySelector('.animate-spin'), 'with a spinner while work is in progress');
+    assert.ok(h.container.querySelector('button[aria-label="Stop generation"]'), 'the Stop button is there');
+    await waitUntil(() => h.status() !== null, 'the shell to be told work started');
+    assert.equal(h.status()!.active, true);
+    assert.equal(h.status()!.sessionId, 'chat-1');
 
-    // 2. thinking: before any text exists
-    await waitUntil(() => !!progress(h.container, 'thinking'), 'the thinking phase');
-    assert.match(textOf(progress(h.container, 'thinking')!), /Thinking it through/);
-    assert.deepEqual([...progress(h.container, 'thinking')!.querySelectorAll('[data-step-state]')].map((e) => e.getAttribute('data-step-state')), ['done', 'done', 'active', 'pending']);
-    assert.match(textOf(progress(h.container, 'thinking')!), /switch to other pages/i, 'users are told navigating away is safe');
+    await waitUntil(() => /First part\./.test(textOf(h.container)), 'text to stream in');
+    assert.ok(statusBar(h.container), 'the bar stays visible throughout streaming');
 
-    // 3. writing: a compact indicator under the streaming text
-    await waitUntil(() => !!progress(h.container, 'writing'), 'the writing phase');
-    assert.match(textOf(h.container), /First part\./, 'text is visible as it streams');
-    assert.equal(progress(h.container, 'thinking'), null, 'the big panel is replaced once text arrives');
-    assert.match(textOf(progress(h.container, 'writing')!), /Writing the answer/);
-
-    // 4. finished: every indicator is gone and the reply is stored
     await waitUntil(() => replyStored(h), 'the reply to be saved');
-    await waitUntil(() => progress(h.container) === null, 'indicators to clear');
-    assert.equal(h.container.querySelector('[data-testid="generation-bar"]'), null);
-    assert.equal(h.container.querySelector('button[aria-label="Stop generation"], button[aria-label="Stop generating"]'), null);
-    assert.deepEqual(h.calls[0], true);
-    assert.equal(h.calls[h.calls.length - 1], false, 'the page is told when work starts and when it ends');
+    await waitUntil(() => statusBar(h.container) === null, 'the status bar to clear');
+    assert.equal(h.container.querySelector('button[aria-label="Stop generation"]'), null);
+    assert.ok(h.calls.includes(true), 'the shell was told work started');
+    assert.equal(h.calls[h.calls.length - 1], false, 'the shell is told when work starts and when it ends');
+    assert.equal(h.status(), null);
   } finally {
     await h.unmount();
   }
 });
 
-test('navigating to another page mid-answer does not cancel it: the answer completes in the background and a badge says so', async () => {
+test('hiding the pane mid-answer does not cancel it: the answer completes in the background and the shell is kept informed', async () => {
   const before = streamsStarted;
   const h = await mountPane(true);
   try {
     await ask(h, 'Explain retries');
-    await waitUntil(() => !!progress(h.container, 'thinking'), 'the thinking phase');
+    await waitUntil(() => !!statusBar(h.container), 'the status bar');
     const textareaBefore = h.container.querySelector('textarea');
-    assert.equal(h.activity().busy, true);
+    await waitUntil(() => h.status() !== null, 'the shell to be told work started');
 
     await h.setActive(false); // user clicks another tab
-    assert.equal(h.container.querySelector('[data-keep-alive]')!.getAttribute('data-keep-alive'), 'hidden');
-    assert.equal(h.activity().busy, true, 'still reported as working while away');
+    assert.equal(h.container.querySelector('[data-testid="pane-wrap"]')!.className, 'hidden');
+    assert.notEqual(h.status(), null, 'still reported as working while away');
     assert.equal(replyStored(h), false, 'not finished yet');
 
     await waitUntil(() => replyStored(h), 'the reply to arrive while the pane is hidden');
     const reply = h.sessions()[0].messages.find((m) => m.role === 'assistant')!;
     assert.match(reply.content, /First part\. Second part\./, 'the complete answer, not a truncated one');
     assert.equal(streamsStarted, before + 1, 'one request, not restarted');
-    await waitUntil(() => h.activity().ready, 'the "answer ready" badge');
-    assert.equal(h.activity().busy, false);
+    await waitUntil(() => h.status() === null, 'the shell to be told work finished');
 
     await h.setActive(true); // user comes back
-    assert.equal(h.activity().ready, false, 'badge clears on return');
-    assert.equal(h.container.querySelector('textarea'), textareaBefore, 'the page was never rebuilt');
+    assert.equal(h.container.querySelector('textarea'), textareaBefore, 'the pane was never rebuilt');
     assert.match(textOf(h.container), /First part\. Second part\./);
-    assert.equal(progress(h.container), null);
+    assert.equal(statusBar(h.container), null);
   } finally {
     await h.unmount();
   }
 });
 
-test('control: with the old conditional mount, leaving the page mid-answer loses the answer (what this fix prevents)', async () => {
+test('control: with the old conditional mount, leaving the page mid-answer loses the answer (what keeping it mounted prevents)', async () => {
   const h = await mountPane(false);
   try {
     await ask(h, 'Explain retries');
-    await waitUntil(() => !!progress(h.container, 'thinking'), 'the thinking phase');
+    await waitUntil(() => !!statusBar(h.container), 'the status bar');
     await h.setActive(false);
     assert.ok(h.container.querySelector('[data-testid="other-page"]'));
     await act(async () => {
