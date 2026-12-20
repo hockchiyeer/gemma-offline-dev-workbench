@@ -8,6 +8,8 @@ import { createApp } from '../server.ts';
 import { createWorkspaceManager } from '../server/workspace/workspace.ts';
 import { ConfirmProvider } from '../src/components/ConfirmDialog.tsx';
 import { GemmaAssistantPane } from '../src/components/GemmaAssistantPane.tsx';
+import { SnippetsView } from '../src/components/SnippetsView.tsx';
+import { createSessionSnippetGroup } from '../src/lib/snippetLineage.ts';
 import type { ChatMessage, ChatSession, CodeSnippet, LocalRuntimeConfig } from '../src/types/vault.ts';
 import { cleanupProjects, makeProject } from './support/workspaceFixture.ts';
 
@@ -486,3 +488,512 @@ test('MentionPopup close button dismisses suggestions without deleting @ from th
   }
 });
 
+test('Save All button in Gemma AI batches all chat snippets under one expandable tree node in SnippetsView', async () => {
+  const initialSession: ChatSession = {
+    id: 'chat-multi',
+    projectId: 'p',
+    title: 'Validation Helpers',
+    createdAt: 1,
+    updatedAt: 5,
+    messages: [
+      { id: 'u1', role: 'user', content: 'Write email validator', createdAt: 1 },
+      {
+        id: 'a1',
+        role: 'assistant',
+        model: 'gemma4:e4b',
+        createdAt: 2,
+        content: '```ts\nexport const isEmail = (v: string) => v.includes("@");\n```',
+      },
+      { id: 'u2', role: 'user', content: 'Write phone validator and test', createdAt: 3 },
+      {
+        id: 'a2',
+        role: 'assistant',
+        model: 'gemma4:e4b',
+        createdAt: 4,
+        content:
+          '```ts\nexport const isPhone = (v: string) => v.length >= 7;\n```\n```ts\nconsole.log(isEmail("a@b.c"));\n```',
+      },
+    ],
+  };
+
+  let openedId: string | null = null;
+  let savedSnippetsList: CodeSnippet[] = [];
+  let seq = 0;
+  const config: LocalRuntimeConfig = {
+    kind: 'ollama',
+    baseUrl: ollamaBase,
+    selectedModel: 'gemma4:e4b',
+    temperature: 0.2,
+    maxTokens: 512,
+    contextTokens: 16384,
+    reasoning: 'off',
+    systemPrompt: SYSTEM_PROMPT,
+  };
+
+  const Harness: React.FC = () => {
+    const [sessions, setSessions] = useState<ChatSession[]>([initialSession]);
+    const [snippets, setSnippets] = useState<CodeSnippet[]>([]);
+    savedSnippetsList = snippets;
+    return React.createElement(
+      ConfirmProvider,
+      null,
+      React.createElement(GemmaAssistantPane, {
+        sessions,
+        activeSessionId: initialSession.id,
+        onSelectSession: noop,
+        onCreateSession: noop,
+        onUpdateSession: async (s: ChatSession) => setSessions([s]),
+        onDeleteSession: async () => {},
+        snippets,
+        docs: [],
+        runtimeConfig: config,
+        probe: { connected: true, transport: 'direct', models: [], recommendedModel: null },
+        probing: false,
+        onRescanRuntime: async () => {},
+        onOpenRuntimeModal: noop,
+        onSaveSnippetFromCode: async () => {},
+        onSaveGeneratedSnippets: async () => [],
+        onOpenSnippet: (id: string) => {
+          openedId = id;
+        },
+        onSaveAllChatSnippets: async (
+          session: ChatSession,
+          opts?: { excludeMessageId?: string; messageId?: string; blockIndex?: number }
+        ) => {
+          const res = createSessionSnippetGroup({
+            session,
+            existingSnippets: snippets,
+            targetProjectId: 'p',
+            excludeMessageId: opts?.excludeMessageId,
+            onlyMessageId: opts?.messageId,
+            onlyBlockIndex: opts?.blockIndex,
+            makeId: () => `batch-${++seq}`,
+          });
+          if (res.root && res.created.length > 0) {
+            setSnippets((prev) =>
+              res.rootCreated ? [res.root!, ...prev, ...res.created] : [...prev, ...res.created]
+            );
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === session.id
+                  ? {
+                      ...s,
+                      messages: s.messages.map((msg) =>
+                        res.savedRefsByMessageId[msg.id]
+                          ? { ...msg, savedSnippets: res.savedRefsByMessageId[msg.id] }
+                          : msg
+                      ),
+                    }
+                  : s
+              )
+            );
+          }
+          return {
+            root: res.root,
+            created: res.created,
+            alreadySavedCount: res.alreadySavedCount,
+          };
+        },
+        onClearQueuedPrompt: noop,
+      })
+    );
+  };
+
+  const container = domWindow.document.createElement('div') as unknown as HTMLElement;
+  domWindow.document.body.appendChild(container as never);
+  const root: Root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(React.createElement(Harness));
+    });
+
+    const topButtons = Array.from(
+      container.querySelectorAll('button[data-save-all-placement="top"]')
+    ) as HTMLButtonElement[];
+    const bottomButtons = Array.from(
+      container.querySelectorAll('button[data-save-all-placement="bottom"]')
+    ) as HTMLButtonElement[];
+    assert.equal(topButtons.length, 2, 'each assistant message with code blocks has a top Save All button');
+    assert.equal(bottomButtons.length, 2, 'each assistant message with code blocks has a bottom Save All button');
+    assert.equal(
+      button(container, 'Save All (3)'),
+      undefined,
+      'session header bar no longer shows a global Save All button'
+    );
+    assert.match(topButtons[0].textContent ?? '', /Save All \(1\)/);
+    assert.match(bottomButtons[0].textContent ?? '', /Save All \(1\)/);
+    assert.match(topButtons[1].textContent ?? '', /Save All \(2\)/);
+    assert.match(bottomButtons[1].textContent ?? '', /Save All \(2\)/);
+
+    const saveSnippetButtons = () =>
+      Array.from(container.querySelectorAll('button')).filter(
+        (b) => (b.textContent ?? '').trim() === 'Save Snippet'
+      ) as HTMLButtonElement[];
+    const savedBlockButtons = () =>
+      Array.from(container.querySelectorAll('button')).filter(
+        (b) => (b.textContent ?? '').trim() === 'Saved'
+      ) as HTMLButtonElement[];
+
+    assert.equal(saveSnippetButtons().length, 3, 'all 3 code blocks initially show Save Snippet');
+
+    // Individual -> All sync on message a2 (2 blocks): save block 0 first.
+    await act(async () => saveSnippetButtons()[1].click());
+    await waitUntil(
+      () => (topButtons[1].textContent ?? '').includes('Save All (1/2)'),
+      'a2 top button updates to Save All (1/2)'
+    );
+    assert.match(bottomButtons[1].textContent ?? '', /Save All \(1\/2\)/, 'a2 bottom button stays in sync');
+    assert.equal(savedBlockButtons().length, 1, 'saved individual block stays persistently Saved');
+    assert.equal(saveSnippetButtons().length, 2, 'two blocks remain unsaved');
+    assert.equal(savedSnippetsList.length, 2, '1 parent node + 1 child snippet created (no flat duplicate)');
+
+    // Clicking the saved block button opens the saved child snippet instead of duplicating.
+    const firstSavedChild = savedSnippetsList.find((s) => Boolean(s.parentId))!;
+    await act(async () => savedBlockButtons()[0].click());
+    assert.equal(openedId, firstSavedChild.id);
+    assert.equal(savedSnippetsList.length, 2);
+
+    // Save the second block of a2 individually -> both top & bottom buttons flip to Saved (2).
+    await act(async () => saveSnippetButtons()[1].click());
+    await waitUntil(
+      () => (topButtons[1].textContent ?? '').includes('Saved (2)'),
+      'a2 top button flips to Saved (2) after all its blocks are saved'
+    );
+    assert.match(bottomButtons[1].textContent ?? '', /Saved \(2\)/);
+    assert.equal(savedBlockButtons().length, 2);
+    assert.equal(savedSnippetsList.length, 3, '1 parent node + 2 children under same tree root');
+
+    // All -> Individual sync on message a1 (1 block): clicking top Save All marks its block Saved.
+    await act(async () => topButtons[0].click());
+    await waitUntil(
+      () => (topButtons[0].textContent ?? '').includes('Saved (1)'),
+      'a1 top button flips to Saved (1)'
+    );
+    assert.match(bottomButtons[0].textContent ?? '', /Saved \(1\)/);
+    assert.equal(saveSnippetButtons().length, 0, 'all code blocks show Saved');
+    assert.equal(savedBlockButtons().length, 3, 'all 3 individual block buttons reflect Saved');
+    assert.equal(savedSnippetsList.length, 4, '1 parent node + 3 child snippets saved (zero duplicates)');
+
+    const groupRoot = savedSnippetsList.find((s) => !s.parentId)!;
+    assert.equal(groupRoot.title, 'Validation Helpers');
+    assert.equal(
+      savedSnippetsList.filter((s) => s.parentId === groupRoot.id).length,
+      3,
+      'all 3 snippets share the same parent tree node'
+    );
+    assert.ok(
+      textOf(container).includes('Saved to Snippets under "Validation Helpers"'),
+      'saved lineage chips appear under assistant messages'
+    );
+
+    // Clicking Saved (2) navigates directly to the parent group node.
+    openedId = null;
+    await act(async () => bottomButtons[1].click());
+    assert.equal(openedId, groupRoot.id);
+  } finally {
+    await act(async () => root.unmount());
+  }
+
+  // Verify the saved group renders as an expandable/collapsible tree node in SnippetsView.
+  const svContainer = domWindow.document.createElement('div') as unknown as HTMLElement;
+  domWindow.document.body.appendChild(svContainer as never);
+  const svRoot: Root = createRoot(svContainer);
+  try {
+    await act(async () => {
+      svRoot.render(
+        React.createElement(
+          ConfirmProvider,
+          null,
+          React.createElement(SnippetsView, {
+            snippets: savedSnippetsList,
+            projects: [
+              {
+                id: 'p',
+                name: 'Project',
+                description: '',
+                defaultLanguage: 'typescript',
+                createdAt: 1,
+                updatedAt: 1,
+              },
+            ],
+            activeProjectId: 'all',
+            onSaveSnippet: noop,
+            onDeleteSnippet: async () => {},
+            onSendToGemma: noop,
+          })
+        )
+      );
+    });
+
+    const collapseBtn = button(svContainer, /Collapse Validation Helpers children/);
+    assert.ok(collapseBtn, 'parent tree node shows collapse chevron');
+    assert.equal(collapseBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(svContainer.textContent?.includes('1/3 · TYPESCRIPT'));
+    assert.ok(svContainer.textContent?.includes('3/3 · TYPESCRIPT'));
+
+    // Collapsing hides child snippets from the tree list (sidebar aside).
+    await act(async () => collapseBtn.click());
+    const aside = svContainer.querySelector('aside')!;
+    const expandBtn = button(svContainer, /Expand Validation Helpers children/);
+    assert.ok(expandBtn, 'chevron flips to Expand after collapsing');
+    assert.equal(expandBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(aside.textContent?.includes('1/3 · TYPESCRIPT'), false, 'children are hidden when collapsed');
+
+    // Expanding shows them again.
+    await act(async () => expandBtn.click());
+    assert.ok(aside.textContent?.includes('1/3 · TYPESCRIPT'), 'children reappear when expanded');
+  } finally {
+    await act(async () => svRoot.unmount());
+  }
+});
+
+test('Retry recovers an unanswered user prompt and Regenerate stores v1/v2 versions on the same chat turn', async () => {
+  chatCalls.length = 0;
+  const prevFetch = globalThis.fetch;
+  let replyCount = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.endsWith('/api/chat') && url.startsWith(ollamaBase)) {
+      replyCount += 1;
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      chatCalls.push({ messages: body.messages, options: body.options });
+      if (replyCount === 3) {
+        return new Response('runtime busy', { status: 503 });
+      }
+      const text =
+        replyCount === 1
+          ? 'First PHP courseware version (v1).'
+          : 'Second improved PHP courseware version (v2).';
+      const payload =
+        JSON.stringify({
+          message: { role: 'assistant', content: text },
+          done: true,
+          eval_count: 10,
+          eval_duration: 1e8,
+        }) + '\n';
+      return new Response(payload, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+    }
+    return prevFetch(input, init);
+  }) as typeof fetch;
+
+  const unansweredSession = baseSession({
+    messages: [
+      { id: 'w', role: 'assistant', content: 'Ready.', createdAt: 1 },
+      {
+        id: 'u-stuck',
+        role: 'user',
+        content: 'Write comprehensive PHP codes for SRJK(C) learning courseware',
+        createdAt: 2,
+      },
+    ],
+  });
+
+  const m = await mount(unansweredSession);
+  try {
+    // Unanswered user prompt renders an inline Retry button.
+    const retryUnanswered = button(m.container, /Retry this prompt/);
+    assert.ok(retryUnanswered, 'Retry button appears on unanswered user message');
+    assert.ok(textOf(m.container).includes('No response received yet'));
+
+    // First retry answers in place without duplicating the user message.
+    await act(async () => retryUnanswered.click());
+    await waitUntil(
+      () => textOf(m.container).includes('First PHP courseware version (v1).'),
+      'first retried response to render'
+    );
+    assert.equal(
+      m.sessions()[0].messages.filter((msg) => msg.role === 'user').length,
+      1,
+      'user message is not duplicated on retry'
+    );
+    assert.equal(m.sessions()[0].messages.length, 3);
+
+    // Regenerate saves v2 alongside v1 on the same assistant message, with Retry at both top & bottom.
+    const topRetryV2 = m.container.querySelector('button[data-retry-placement="top"]') as HTMLButtonElement | null;
+    const bottomRetryV2 = m.container.querySelector('button[data-retry-placement="bottom"]') as HTMLButtonElement | null;
+    assert.ok(topRetryV2, 'Retry (v2) button is shown at the top of the answered assistant turn');
+    assert.ok(bottomRetryV2, 'Retry (v2) button is shown at the bottom of the answered assistant turn');
+    assert.match(topRetryV2.textContent ?? '', /Retry \(v2\)/);
+    assert.match(bottomRetryV2.textContent ?? '', /Retry \(v2\)/);
+    await act(async () => bottomRetryV2.click());
+    await waitUntil(
+      () => textOf(m.container).includes('Second improved PHP courseware version (v2).'),
+      'second regenerated response to render'
+    );
+    assert.ok(textOf(m.container).includes('v2/2'), 'version indicator shows v2/2');
+
+    // Switching back shows v1/2; switching forward restores v2/2.
+    await act(async () => button(m.container, /Previous response version/)!.click());
+    assert.ok(textOf(m.container).includes('v1/2'));
+    assert.ok(textOf(m.container).includes('First PHP courseware version (v1).'));
+
+    await act(async () => button(m.container, /Next response version/)!.click());
+    assert.ok(textOf(m.container).includes('v2/2'));
+    assert.ok(textOf(m.container).includes('Second improved PHP courseware version (v2).'));
+
+    // Failed Retry (v3) keeps both v1 and v2 intact and shows the error banner.
+    const topRetryV3 = m.container.querySelector('button[data-retry-placement="top"]') as HTMLButtonElement;
+    const bottomRetryV3 = m.container.querySelector('button[data-retry-placement="bottom"]') as HTMLButtonElement;
+    assert.match(topRetryV3.textContent ?? '', /Retry \(v3\)/);
+    assert.match(bottomRetryV3.textContent ?? '', /Retry \(v3\)/);
+    await act(async () => topRetryV3.click());
+    await waitUntil(() => Boolean(m.container.querySelector('[role="alert"]')), 'error banner shown');
+    assert.ok(textOf(m.container).includes('v2/2'), 'existing versions preserved on failure');
+    assert.ok(textOf(m.container).includes('Second improved PHP courseware version (v2).'));
+    assert.equal(m.sessions()[0].messages[2].versions?.length, 2);
+  } finally {
+    globalThis.fetch = prevFetch;
+    await m.unmount();
+  }
+});
+
+test('Live progressing status bar stays visible before first token and while streaming, and reports progress to parent', async () => {
+  const prevFetch = globalThis.fetch;
+  let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
+  const encoder = new TextEncoder();
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.endsWith('/api/chat') && url.startsWith(ollamaBase)) {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+        },
+      });
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+    }
+    return prevFetch(input);
+  }) as typeof fetch;
+
+  const progressUpdates: Array<{ active: true; label: string; waitSeconds: number; sessionId: string | null } | null> = [];
+  const config: LocalRuntimeConfig = {
+    kind: 'ollama',
+    baseUrl: ollamaBase,
+    selectedModel: 'gemma4:e4b',
+    temperature: 0.2,
+    maxTokens: 512,
+    contextTokens: 16384,
+    reasoning: 'off',
+    systemPrompt: SYSTEM_PROMPT,
+  };
+  const session = baseSession({
+    id: 'chat-progress',
+    messages: [{ id: 'w', role: 'assistant', content: 'Ready.', createdAt: 1 }],
+  });
+
+  const Harness: React.FC = () => {
+    const [sessions, setSessions] = useState<ChatSession[]>([session]);
+    return React.createElement(
+      ConfirmProvider,
+      null,
+      React.createElement(GemmaAssistantPane, {
+        sessions,
+        activeSessionId: session.id,
+        onSelectSession: noop,
+        onCreateSession: noop,
+        onUpdateSession: async (s: ChatSession) => setSessions([s]),
+        onDeleteSession: async () => {},
+        snippets: [],
+        docs: [],
+        runtimeConfig: config,
+        probe: { connected: true, transport: 'direct', models: [], recommendedModel: null },
+        probing: false,
+        onRescanRuntime: async () => {},
+        onOpenRuntimeModal: noop,
+        onSaveSnippetFromCode: async () => {},
+        onSaveGeneratedSnippets: async () => [],
+        onClearQueuedPrompt: noop,
+        onGeneratingChange: (status) => progressUpdates.push(status),
+      })
+    );
+  };
+
+  const container = domWindow.document.createElement('div') as unknown as HTMLElement;
+  domWindow.document.body.appendChild(container as never);
+  const root: Root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(React.createElement(Harness));
+    });
+
+    const ta = container.querySelector('textarea') as HTMLTextAreaElement;
+    await act(async () => typeInto(ta, 'Explain streaming progress bars', 31));
+    await act(async () => button(container, /Send prompt/)!.click());
+
+    // Pre-token phase: both composer bar and inline assistant card show animated progressbar.
+    await waitUntil(
+      () => Boolean(container.querySelector('[data-testid="generation-progress-bar"]')),
+      'generation progress bar visible while loading model'
+    );
+    assert.ok(
+      container.querySelectorAll('[role="progressbar"][aria-label*="generation" i]').length >= 2,
+      'both inline card and composer render active progressbar before first token'
+    );
+    assert.ok(
+      button(container.querySelector('[data-testid="generation-progress-bar"]') as HTMLElement, 'View live response'),
+      'bottom composer progress bar displays View live response button'
+    );
+    assert.match(textOf(container), /Loading model into memory…/);
+    assert.ok(
+      progressUpdates.some((u) => u?.active && u.sessionId === 'chat-progress'),
+      'onGeneratingChange reports active session generation'
+    );
+
+    // Push first token chunk -> status bar must STAY visible while streaming continues.
+    await act(async () => {
+      streamController!.enqueue(
+        encoder.encode(
+          JSON.stringify({ message: { role: 'assistant', content: 'Streaming answer part 1. ' } }) + '\n'
+        )
+      );
+    });
+    await waitUntil(
+      () => textOf(container).includes('Streaming answer part 1.'),
+      'first streamed token renders'
+    );
+    const liveBar = container.querySelector('[data-testid="generation-progress-bar"]') as HTMLElement | null;
+    assert.ok(liveBar, 'composer progress bar remains visible while tokens stream');
+    const viewLiveBtn = button(liveBar, 'View live response');
+    assert.ok(viewLiveBtn, 'View live response button remains available while streaming');
+    let scrolledToEnd = false;
+    const origScrollIntoView = domWindow.Element.prototype.scrollIntoView;
+    domWindow.Element.prototype.scrollIntoView = function () {
+      scrolledToEnd = true;
+    };
+    try {
+      await act(async () => viewLiveBtn.click());
+    } finally {
+      domWindow.Element.prototype.scrollIntoView = origScrollIntoView;
+    }
+    assert.equal(scrolledToEnd, true, 'clicking View live response scrolls to the active response');
+    assert.ok(
+      container.querySelectorAll('[role="progressbar"][aria-label*="generation" i]').length >= 2,
+      'inline streaming card keeps its progressbar even after tokens start arriving'
+    );
+    assert.match(textOf(container), /Generating response…/);
+
+    // Complete stream -> progress bars clear cleanly and final content stays.
+    await act(async () => {
+      streamController!.enqueue(
+        encoder.encode(
+          JSON.stringify({
+            message: { role: 'assistant', content: 'Done!' },
+            done: true,
+            eval_count: 12,
+            eval_duration: 1e8,
+          }) + '\n'
+        )
+      );
+      streamController!.close();
+    });
+    await waitUntil(
+      () => !container.querySelector('[data-testid="generation-progress-bar"]'),
+      'progress bar clears after generation finishes'
+    );
+    assert.ok(textOf(container).includes('Streaming answer part 1. Done!'));
+    assert.equal(progressUpdates[progressUpdates.length - 1], null, 'onGeneratingChange resets to null');
+  } finally {
+    globalThis.fetch = prevFetch;
+    await act(async () => root.unmount());
+  }
+});

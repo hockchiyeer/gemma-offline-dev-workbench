@@ -36,19 +36,9 @@ export type SnippetActionKind =
   | 'edit'
   | 'chat';
 
-/** Where a snippet saved from a chat reply came from; snippets sharing a messageId are shown together. */
-export interface SnippetOrigin {
-  sessionId: string;
-  messageId: string;
-  /** The user prompt that produced the reply (shown as the group title). */
-  prompt: string;
-}
-
 export interface CodeSnippet {
   id: string;
   projectId: string;
-  /** Set when saved from a chat reply, so snippets from one reply can be bundled in the Snippets tab. */
-  origin?: SnippetOrigin;
   /** Optional parent snippet ID when derived from an existing snippet. */
   parentId?: string;
   /** AI action or origin that created this derived snippet. */
@@ -57,6 +47,14 @@ export interface CodeSnippet {
   version?: number;
   /** Hash of the parent's code when this version was derived (lets the UI flag a parent that changed since). */
   baseHash?: string;
+  /** Originating Gemma AI chat session ID when saved from a chat instance (group root or child). */
+  sourceSessionId?: string;
+  /** Originating assistant message ID when batch-saved from a chat instance. */
+  sourceMessageId?: string;
+  /** 1-based assistant response version number when saved from a versioned reply. */
+  sourceVersion?: number;
+  /** 0-based fenced code block index within `sourceMessageId`. */
+  sourceBlockIndex?: number;
   title: string;
   language: SupportedLanguage;
   code: string;
@@ -173,6 +171,17 @@ export interface ConversationSummary {
   edited?: boolean;
 }
 
+export interface ChatMessageVersion {
+  content: string;
+  thinking?: string;
+  model?: string;
+  createdAt: number;
+  durationMs?: number;
+  stats?: GenerationStats;
+  edits?: EditProposal;
+  savedSnippets?: SavedSnippetRef[];
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -195,6 +204,10 @@ export interface ChatMessage {
   workspaceContext?: WorkspaceContextUse;
   actionKind?: SnippetActionKind;
   savedSnippets?: SavedSnippetRef[];
+  /** Alternate generated replies for this assistant turn (v1, v2, v3...) when retried/regenerated. */
+  versions?: ChatMessageVersion[];
+  /** 0-based index of the currently selected entry in `versions` (defaults to the last version). */
+  activeVersionIndex?: number;
 }
 
 export interface ChatSession {

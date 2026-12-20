@@ -2,12 +2,17 @@ import React from 'react';
 import { CodeBlock } from './CodeBlock';
 import type { SupportedLanguage } from '../types/vault';
 
+interface CodeBlockSaveState {
+  isSaved: boolean;
+  onOpenSaved?: () => void;
+  onSave?: () => void;
+}
+
 interface MarkdownRendererProps {
   content: string;
   onSaveSnippet?: (code: string, language: SupportedLanguage) => void;
-  /** Looks up the snippet that already holds this code (to mark the block as saved). */
-  findSavedSnippet?: (code: string) => { id: string; title: string } | undefined;
-  onOpenSavedSnippet?: (id: string) => void;
+  /** Optional per-block controlled save state keyed by 0-based complete block index (matching extractFencedCodeBlocks). */
+  getCodeBlockSaveProps?: (blockIndex: number) => CodeBlockSaveState | undefined;
 }
 
 export function sanitizeMarkdownHref(rawHref: string): string | null {
@@ -107,35 +112,52 @@ export function slugifyHeading(heading: string): string {
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   content,
   onSaveSnippet,
-  findSavedSnippet,
-  onOpenSavedSnippet,
+  getCodeBlockSaveProps,
 }) => {
   const blocks: React.ReactNode[] = [];
-  const lines = content.split('\n');
+  const lines = content.replace(/\r\n?/g, '\n').split('\n');
   let i = 0;
   let blockKey = 0;
+  let completeCodeBlockIdx = 0;
 
   while (i < lines.length) {
     const line = lines[i];
 
-    const fenceMatch = line.match(/^```([a-zA-Z0-9_+-]*)/);
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})\s*([a-zA-Z0-9_+-]*)/);
     if (fenceMatch) {
-      const lang = fenceMatch[1] || 'typescript';
+      const fenceToken = fenceMatch[1];
+      const fenceChar = fenceToken[0];
+      const fenceLen = fenceToken.length;
+      const lang = (fenceMatch[2] || '').trim() || 'typescript';
+      const closeRegex = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`);
       const codeLines: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].startsWith('```')) {
+      while (i < lines.length && !closeRegex.test(lines[i])) {
         codeLines.push(lines[i]);
         i++;
       }
-      i++;
+      const closed = i < lines.length && closeRegex.test(lines[i]);
+      if (closed) i++;
+      const rawCode = codeLines.join('\n').replace(/^\n+|\n+$/g, '');
+      const isComplete = closed && rawCode.trim().length > 0;
+      const saveState =
+        isComplete && getCodeBlockSaveProps
+          ? getCodeBlockSaveProps(completeCodeBlockIdx)
+          : undefined;
+      if (isComplete) completeCodeBlockIdx += 1;
+
       blocks.push(
         <CodeBlock
           key={blockKey++}
-          code={codeLines.join('\n')}
+          code={rawCode}
           language={lang}
-          onSaveSnippet={onSaveSnippet}
-          savedSnippet={findSavedSnippet?.(codeLines.join('\n')) ?? null}
-          onOpenSavedSnippet={onOpenSavedSnippet}
+          isSaved={saveState?.isSaved}
+          onOpenSaved={saveState?.onOpenSaved}
+          onSaveSnippet={
+            saveState?.onSave
+              ? () => saveState.onSave?.()
+              : onSaveSnippet
+          }
         />
       );
       continue;
@@ -294,7 +316,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       i < lines.length &&
       lines[i].trim() !== '' &&
       !lines[i].startsWith('#') &&
-      !lines[i].startsWith('```') &&
+      !/^\s*(`{3,}|~{3,})/.test(lines[i]) &&
       !lines[i].startsWith('>') &&
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i]) &&

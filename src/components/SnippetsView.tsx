@@ -11,7 +11,6 @@ import {
   Download,
   Eye,
   GitBranch,
-  MessageSquare,
   Pencil,
   Plus,
   Search,
@@ -21,14 +20,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  buildGroupedSnippetRows,
   buildSnippetTree,
   formatActionLabel,
-  inferSnippetOrigins,
 } from '../lib/snippetLineage';
 import { analyzeCodeLocally, SUPPORTED_LANGUAGES } from '../lib/syntax';
 import type {
-  ChatSession,
   CodeSnippet,
   Project,
   SnippetActionKind,
@@ -41,8 +37,6 @@ import { useConfirm } from './ConfirmDialog';
 
 interface SnippetsViewProps {
   snippets: CodeSnippet[];
-  /** Chat sessions, used to bundle earlier saves under the reply they came from. */
-  sessions?: ChatSession[];
   projects: Project[];
   activeProjectId: string;
   selectedSnippetId?: string | null;
@@ -60,7 +54,6 @@ interface SnippetsViewProps {
 
 export const SnippetsView: React.FC<SnippetsViewProps> = ({
   snippets,
-  sessions,
   projects,
   activeProjectId,
   selectedSnippetId,
@@ -90,6 +83,7 @@ export const SnippetsView: React.FC<SnippetsViewProps> = ({
   const [copied, setCopied] = useState(false);
   const [tagInput, setTagInput] = useState('');
   const [showParentDiff, setShowParentDiff] = useState(false);
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     if (mobileOpenNonce && mobileOpenNonce > 0) {
@@ -123,23 +117,53 @@ export const SnippetsView: React.FC<SnippetsViewProps> = ({
     [filteredSnippets, snippets]
   );
 
-  // Snippets saved from one chat reply are bundled under that reply's prompt.
-  const inferredOrigins = useMemo(() => inferSnippetOrigins(sessions ?? [], snippets), [sessions, snippets]);
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
-  const listRows = useMemo(
-    () =>
-      buildGroupedSnippetRows(filteredSnippets, snippets, inferredOrigins).filter(
-        (r) => r.kind === 'group' || !r.groupKey || !collapsedGroups.has(r.groupKey)
-      ),
-    [filteredSnippets, snippets, inferredOrigins, collapsedGroups]
-  );
-  const toggleGroup = (key: string) =>
-    setCollapsedGroups((prev) => {
+  // Auto-expand any collapsed ancestors when navigating directly to a descendant snippet.
+  useEffect(() => {
+    if (!resolvedSelectedId) return;
+    const byId = new Map(snippets.map((s) => [s.id, s]));
+    const ancestors: string[] = [];
+    const seen = new Set<string>();
+    let cur = byId.get(resolvedSelectedId);
+    while (cur?.parentId && !seen.has(cur.parentId)) {
+      seen.add(cur.parentId);
+      ancestors.push(cur.parentId);
+      cur = byId.get(cur.parentId);
+    }
+    if (ancestors.length === 0) return;
+    setCollapsedIds((prev) => {
+      if (!ancestors.some((id) => prev.has(id))) return prev;
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      for (const id of ancestors) next.delete(id);
       return next;
     });
+  }, [resolvedSelectedId, snippets]);
+
+  const visibleSnippetTree = useMemo(() => {
+    const out: Array<(typeof snippetTree)[number] & { hasVisibleChildren: boolean }> = [];
+    let collapsedDepth: number | null = null;
+    for (let i = 0; i < snippetTree.length; i++) {
+      const node = snippetTree[i];
+      if (collapsedDepth !== null) {
+        if (node.depth > collapsedDepth) continue;
+        collapsedDepth = null;
+      }
+      const hasVisibleChildren = i + 1 < snippetTree.length && snippetTree[i + 1].depth > node.depth;
+      out.push({ ...node, hasVisibleChildren });
+      if (hasVisibleChildren && collapsedIds.has(node.snippet.id)) {
+        collapsedDepth = node.depth;
+      }
+    }
+    return out;
+  }, [snippetTree, collapsedIds]);
+
+  const toggleCollapseNode = (id: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const activeSnippet = useMemo(
     () =>
@@ -361,106 +385,108 @@ export const SnippetsView: React.FC<SnippetsViewProps> = ({
               </button>
             </div>
           ) : (
-            listRows.map((row) => {
-              if (row.kind === 'group') {
-                const collapsed = collapsedGroups.has(row.key);
-                const title = row.prompt.trim().replace(/\s+/g, ' ') || 'Gemma AI reply';
+            visibleSnippetTree.map(
+              ({ snippet: item, depth, childCount, parentTitle, hasVisibleChildren }) => {
+                const isSelected = activeSnippet?.id === item.id;
+                const isCollapsed = collapsedIds.has(item.id);
+                const lineCount = item.code.split('\n').length;
+                const cappedDepth = Math.min(depth, 4);
+                const paddingLeftPx = cappedDepth > 0 ? 16 + cappedDepth * 14 : 16;
                 return (
-                  <button
-                    key={`group-${row.key}`}
-                    type="button"
-                    onClick={() => toggleGroup(row.key)}
-                    aria-expanded={!collapsed}
-                    data-testid="snippet-group"
-                    title={title}
-                    className="flex w-full items-center gap-2 bg-slate-50 px-4 py-2.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:bg-slate-800/60"
+                  <div
+                    key={item.id}
+                    style={cappedDepth > 0 ? { paddingLeft: `${paddingLeftPx}px` } : undefined}
+                    className={`relative flex w-full items-start gap-1 py-3 pr-4 pl-4 transition-colors ${
+                      isSelected
+                        ? 'bg-teal-50/70 dark:bg-teal-950/25'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                    }`}
                   >
-                    {collapsed ? (
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {cappedDepth > 0 && (
+                      <span
+                        aria-hidden="true"
+                        style={{ left: `${paddingLeftPx - 10}px` }}
+                        className="absolute top-0 bottom-0 w-px bg-slate-200 dark:bg-slate-800"
+                      />
                     )}
-                    <MessageSquare className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">{title}</span>
-                    <span className="shrink-0 tabular-nums text-teal-700 dark:text-teal-400">{row.count} snippets</span>
-                  </button>
+                    {hasVisibleChildren && (
+                      <button
+                        type="button"
+                        onClick={() => toggleCollapseNode(item.id)}
+                        aria-expanded={!isCollapsed}
+                        aria-label={
+                          isCollapsed
+                            ? `Expand ${item.title} children`
+                            : `Collapse ${item.title} children`
+                        }
+                        title={isCollapsed ? 'Expand nested snippets' : 'Collapse nested snippets'}
+                        className="mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      >
+                        {isCollapsed ? (
+                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedId(item.id);
+                        setMobileEditing(true);
+                      }}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {depth > 0 && (
+                            <CornerDownRight
+                              className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="truncate">{item.title}</span>
+                        </span>
+                        {item.favorite && (
+                          <Star className="h-3.5 w-3.5 shrink-0 fill-amber-500 text-amber-500" />
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        {(item.version || item.derivedAction) && (
+                          <>
+                            <span className="font-mono text-slate-700 dark:text-slate-300">
+                              v{item.version ?? 1}
+                              {item.derivedAction ? ` · ${formatActionLabel(item.derivedAction)}` : ''}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                          </>
+                        )}
+                        <span className="font-mono text-teal-700 dark:text-teal-400">
+                          {item.language}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{lineCount} lines</span>
+                        {childCount > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums text-teal-700 dark:text-teal-400">
+                              {childCount} {childCount === 1 ? 'child' : 'children'}
+                            </span>
+                          </>
+                        )}
+                        <span aria-hidden="true">·</span>
+                        <span>{formatTime(item.updatedAt)}</span>
+                      </div>
+                      {depth === 0 && parentTitle && (
+                        <div className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          from {parentTitle}
+                        </div>
+                      )}
+                    </button>
+                  </div>
                 );
               }
-              const { snippet: item, depth, childCount, parentTitle } = row.node;
-              const isSelected = activeSnippet?.id === item.id;
-              const lineCount = item.code.split('\n').length;
-              const cappedDepth = Math.min(depth, 4);
-              const paddingLeftPx = cappedDepth > 0 ? 16 + cappedDepth * 14 : 16;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(item.id);
-                    setMobileEditing(true);
-                  }}
-                  style={cappedDepth > 0 ? { paddingLeft: `${paddingLeftPx}px` } : undefined}
-                  className={`relative block w-full py-3 pr-4 pl-4 text-left transition-colors ${
-                    isSelected
-                      ? 'bg-teal-50/70 dark:bg-teal-950/25'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                  }`}
-                >
-                  {cappedDepth > 0 && (
-                    <span
-                      aria-hidden="true"
-                      style={{ left: `${paddingLeftPx - 10}px` }}
-                      className="absolute top-0 bottom-0 w-px bg-slate-200 dark:bg-slate-800"
-                    />
-                  )}
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {depth > 0 && (
-                        <CornerDownRight
-                          className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="truncate">{item.title}</span>
-                    </span>
-                    {item.favorite && (
-                      <Star className="h-3.5 w-3.5 shrink-0 fill-amber-500 text-amber-500" />
-                    )}
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                    {(item.version || item.derivedAction) && (
-                      <>
-                        <span className="font-mono text-slate-700 dark:text-slate-300">
-                          v{item.version ?? 1}
-                          {item.derivedAction ? ` · ${formatActionLabel(item.derivedAction)}` : ''}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                      </>
-                    )}
-                    <span className="font-mono text-teal-700 dark:text-teal-400">
-                      {item.language}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">{lineCount} lines</span>
-                    {childCount > 0 && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums text-teal-700 dark:text-teal-400">
-                          {childCount} {childCount === 1 ? 'child' : 'children'}
-                        </span>
-                      </>
-                    )}
-                    <span aria-hidden="true">·</span>
-                    <span>{formatTime(item.updatedAt)}</span>
-                  </div>
-                  {depth === 0 && parentTitle && (
-                    <div className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                      from {parentTitle}
-                    </div>
-                  )}
-                </button>
-              );
-            })
+            )
           )}
         </div>
       </aside>

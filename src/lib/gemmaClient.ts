@@ -345,7 +345,7 @@ export function keepAliveValue(minutes?: number): string | number | undefined {
 }
 
 const FIRST_BYTE_TIMEOUT_MS = 5 * 60_000; // cold model load can be slow on CPU / low RAM
-const IDLE_TIMEOUT_MS = 90_000;
+const IDLE_TIMEOUT_MS = 180_000; // allow slower CPU token pauses during long answers
 
 function isAbortError(err: unknown): boolean {
   return Boolean(err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError');

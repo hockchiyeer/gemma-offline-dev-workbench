@@ -8,10 +8,10 @@ interface CodeBlockProps {
   language?: string;
   showLineNumbers?: boolean;
   onSaveSnippet?: (code: string, language: SupportedLanguage) => void;
-  /** The snippet that already holds exactly this code, if any: the block then shows "Saved" instead of offering to save again. */
-  savedSnippet?: { id: string; title: string } | null;
-  /** Opens a saved snippet in the Snippets tab. */
-  onOpenSavedSnippet?: (id: string) => void;
+  /** Controlled saved status derived from live Snippets state (keeps Save All & individual buttons in sync). */
+  isSaved?: boolean;
+  /** Optional callback when clicking an already-saved block to open it in Snippets instead of duplicating. */
+  onOpenSaved?: () => void;
 }
 
 const TOKEN_CLASSES: Record<TokenType, string> = {
@@ -30,11 +30,12 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
   language,
   showLineNumbers = true,
   onSaveSnippet,
-  savedSnippet,
-  onOpenSavedSnippet,
+  isSaved,
+  onOpenSaved,
 }) => {
   const [copied, setCopied] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [ephemeralSaved, setEphemeralSaved] = useState(false);
+  const saved = isSaved !== undefined ? isSaved : ephemeralSaved;
 
   const normalizedLang = useMemo(() => normalizeLanguage(language), [language]);
   const lines = useMemo(() => code.replace(/\n$/, '').split('\n'), [code]);
@@ -50,10 +51,16 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
   };
 
   const handleSave = () => {
-    if (!onSaveSnippet || savedSnippet) return;
+    if (saved) {
+      onOpenSaved?.();
+      return;
+    }
+    if (!onSaveSnippet) return;
     onSaveSnippet(code, normalizedLang);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    if (isSaved === undefined) {
+      setEphemeralSaved(true);
+      setTimeout(() => setEphemeralSaved(false), 2000);
+    }
   };
 
   return (
@@ -65,26 +72,30 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
           <span className="tabular-nums">{lines.length} lines</span>
         </div>
         <div className="flex items-center gap-1.5">
-          {savedSnippet ? (
-            <button
-              type="button"
-              data-testid="snippet-saved-indicator"
-              onClick={() => onOpenSavedSnippet?.(savedSnippet.id)}
-              disabled={!onOpenSavedSnippet}
-              title={`Already saved as "${savedSnippet.title}"${onOpenSavedSnippet ? ' (click to open)' : ''}`}
-              aria-label={`Already saved as ${savedSnippet.title}${onOpenSavedSnippet ? '. Open it in Snippets' : ''}`}
-              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md bg-teal-500/10 px-2.5 py-1 text-xs font-medium text-teal-700 whitespace-nowrap shrink-0 enabled:hover:bg-teal-500/20 dark:text-teal-300"
-            >
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              Saved{onOpenSavedSnippet ? ' · View' : ''}
-            </button>
-          ) : onSaveSnippet && (
+          {(onSaveSnippet || (saved && onOpenSaved)) && (
             <button
               type="button"
               onClick={handleSave}
-              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 whitespace-nowrap shrink-0 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+              disabled={saved && !onOpenSaved}
+              aria-pressed={isSaved !== undefined ? saved : undefined}
+              title={
+                saved
+                  ? onOpenSaved
+                    ? 'Already saved — click to open in Snippets'
+                    : 'Already saved in Snippets'
+                  : 'Save this code snippet under the chat tree node in Snippets'
+              }
+              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 disabled:cursor-default ${
+                saved
+                  ? 'bg-teal-500/10 text-teal-700 hover:bg-teal-500/20 dark:bg-teal-500/15 dark:text-teal-300 dark:hover:bg-teal-500/25'
+                  : 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+              }`}
             >
-              {saved ? <Check className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" /> : <BookmarkPlus className="h-3.5 w-3.5" />}
+              {saved ? (
+                <Check className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              ) : (
+                <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
               {saved ? 'Saved' : 'Save Snippet'}
             </button>
           )}

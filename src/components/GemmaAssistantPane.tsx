@@ -1,18 +1,23 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  BookmarkPlus,
   BookOpen,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Code2,
   Cpu,
   ExternalLink,
   GitBranch,
+  Loader2,
   MessageSquarePlus,
   FilePenLine,
   Paperclip,
   Pencil,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   Settings2,
@@ -26,6 +31,11 @@ import {
   streamLocalGemmaChat,
   type ProbeResult,
 } from '../lib/gemmaClient';
+import {
+  appendMessageVersion,
+  getActiveVersionIndex,
+  selectMessageVersion,
+} from '../lib/chatVersions';
 import { compactConversation } from '../lib/compaction';
 import { hashText } from '../lib/editEngine';
 import {
@@ -69,10 +79,11 @@ import {
 import { deriveSessionTitle, isDefaultSessionTitle } from '../lib/sessionNaming';
 import type { BrowseWorkspaceResult, FileListItem, SymbolHit } from '../types/workspace';
 import {
-  buildSavedCodeIndex,
   extractSnippetSnapshotFromSentContext,
+  getMessageSnippetStats,
   inferActionKindFromPrompt,
   shouldAutoSaveChildSnippets,
+  type MessageSnippetStats,
 } from '../lib/snippetLineage';
 import type {
   ChatAttachmentRef,
@@ -86,7 +97,6 @@ import type {
   LocalRuntimeConfig,
   SavedSnippetRef,
   SnippetActionKind,
-  SnippetOrigin,
   SupportedLanguage,
 } from '../types/vault';
 import { ChatThreadJumpRail, extractConversationTurns } from './ChatThreadJumpRail';
@@ -95,7 +105,6 @@ import { ContextBar } from './ContextBar';
 import { EditProposalCard, type ApplyEditArgs, type SaveVersionArgs } from './EditProposalCard';
 import { useConfirm } from './ConfirmDialog';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { GenerationProgress, type GenerationPhase } from './GenerationProgress';
 import { MentionPopup, mentionOptionId } from './MentionPopup';
 import { WorkspaceBar, type WorkspacePreview } from './WorkspaceBar';
 
@@ -117,8 +126,7 @@ interface GemmaAssistantPaneProps {
     code: string,
     language: SupportedLanguage,
     parentSnippetId?: string,
-    actionKind?: SnippetActionKind,
-    origin?: SnippetOrigin
+    actionKind?: SnippetActionKind
   ) => Promise<void>;
   onSaveGeneratedSnippets: (input: {
     parentSnippetId: string;
@@ -127,6 +135,10 @@ interface GemmaAssistantPaneProps {
     model?: string;
     assistantMarkdown: string;
   }) => Promise<SavedSnippetRef[]>;
+  onSaveAllChatSnippets?: (
+    session: ChatSession,
+    opts?: { excludeMessageId?: string; messageId?: string; blockIndex?: number }
+  ) => Promise<{ root: CodeSnippet | null; created: CodeSnippet[]; alreadySavedCount: number }>;
   onOpenSnippet?: (snippetId: string) => void;
   /** Overwrites a snippet's code if it still matches `expectedHash` (Edit mode "Apply to original"). */
   onApplyEditToSnippet?: (
@@ -147,8 +159,12 @@ interface GemmaAssistantPaneProps {
     actionKind?: SnippetActionKind;
   } | null;
   onClearQueuedPrompt: () => void;
-  /** Called with true when a request starts working and false when it finishes (for background badges). */
-  onActivityChange?: (working: boolean) => void;
+  /** Reports active background/foreground generation progress so the app shell can display a live bar on other tabs. */
+  onGeneratingChange?: (
+    status: { active: true; label: string; waitSeconds: number; sessionId: string | null } | null
+  ) => void;
+  /** Incremented by the parent shell when "View live response" is clicked from another tab. */
+  jumpToLiveNonce?: number;
 }
 
 const isAbortError = (err: unknown): boolean =>
@@ -170,12 +186,14 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
   onOpenRuntimeModal,
   onSaveSnippetFromCode,
   onSaveGeneratedSnippets,
+  onSaveAllChatSnippets,
   onOpenSnippet,
   onApplyEditToSnippet,
   onSaveEditAsVersion,
   queuedPrompt,
   onClearQueuedPrompt,
-  onActivityChange,
+  onGeneratingChange,
+  jumpToLiveNonce = 0,
 }) => {
   const confirm = useConfirm();
   const [input, setInput] = useState('');
@@ -185,6 +203,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
   );
   const [showAttachDrawer, setShowAttachDrawer] = useState(false);
   const [streaming, setStreaming] = useState(false);
+  const [streamingSessionId, setStreamingSessionId] = useState<string | null>(null);
   const [streamingDraft, setStreamingDraft] = useState<{ msgId: string; text: string } | null>(
     null
   );
@@ -194,6 +213,8 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
   const [contextTrimmed, setContextTrimmed] = useState(false);
   const [compacting, setCompacting] = useState(false);
   const [gathering, setGathering] = useState(false);
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
   // Follow-up queued after an edit reply whose blocks did not match; sent once the runtime is idle.
   const [pendingRepair, setPendingRepair] = useState<{
     prompt: string;
@@ -216,15 +237,125 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRafRef = useRef<number | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const pendingJumpToLiveRef = useRef(false);
 
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeSessionId) || sessions[0] || null,
     [sessions, activeSessionId]
   );
 
+  const [savingMessageKey, setSavingMessageKey] = useState<string | null>(null);
+
   const conversationTurns = useMemo(
     () => extractConversationTurns(activeSession?.messages || []),
     [activeSession?.messages]
+  );
+
+  const handleSaveMessageSnippets = async (
+    messageId: string,
+    blockIndex?: number
+  ) => {
+    if (!activeSession || !onSaveAllChatSnippets || savingMessageKey) return;
+    const stats = getMessageSnippetStats(activeSession, messageId, snippets);
+    if (blockIndex === undefined && stats.unsaved === 0) {
+      if (stats.existingRoot && onOpenSnippet) {
+        onOpenSnippet(stats.existingRoot.id);
+      }
+      return;
+    }
+    const key = blockIndex !== undefined ? `${messageId}:${blockIndex}` : messageId;
+    setSavingMessageKey(key);
+    try {
+      await onSaveAllChatSnippets(activeSession, {
+        excludeMessageId: streamingDraft?.msgId,
+        messageId,
+        blockIndex,
+      });
+    } finally {
+      setSavingMessageKey(null);
+    }
+  };
+
+  const renderMessageSaveAllButton = (
+    msg: ChatMessage,
+    msgStats: MessageSnippetStats,
+    placement: 'top' | 'bottom'
+  ) => {
+    if (!onSaveAllChatSnippets || msgStats.total === 0) return null;
+    const allSaved = msgStats.unsaved === 0;
+    const partiallySaved = msgStats.saved > 0 && msgStats.unsaved > 0;
+    const isBusy = savingMessageKey === msg.id || savingMessageKey?.startsWith(`${msg.id}:`);
+    const label = isBusy
+      ? 'Saving…'
+      : allSaved
+      ? `Saved (${msgStats.total})`
+      : partiallySaved
+      ? `Save All (${msgStats.saved}/${msgStats.total})`
+      : `Save All (${msgStats.total})`;
+    const title = allSaved
+      ? msgStats.existingRoot && onOpenSnippet
+        ? `All ${msgStats.total} snippets are saved — click to open "${msgStats.existingRoot.title}" in Snippets`
+        : `All ${msgStats.total} snippets in this reply are saved`
+      : partiallySaved
+      ? `${msgStats.saved} of ${msgStats.total} snippets saved — click to save the remaining ${msgStats.unsaved} under the same tree node`
+      : `Save all ${msgStats.total} code snippet${msgStats.total === 1 ? '' : 's'} in this reply under one expandable tree node in Snippets`;
+    const ariaLabel = allSaved
+      ? `All ${msgStats.total} snippets saved`
+      : partiallySaved
+      ? `Save remaining ${msgStats.unsaved} of ${msgStats.total} snippets`
+      : `Save all ${msgStats.total} snippets`;
+
+    return (
+      <button
+        type="button"
+        data-save-all-placement={placement}
+        onClick={() => void handleSaveMessageSnippets(msg.id)}
+        disabled={
+          Boolean(isBusy) || (allSaved && (!msgStats.existingRoot || !onOpenSnippet))
+        }
+        aria-pressed={allSaved}
+        aria-label={ariaLabel}
+        title={title}
+        className={`inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-60 ${
+          allSaved
+            ? 'border-teal-600/35 bg-teal-500/10 text-teal-800 hover:bg-teal-500/20 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300 dark:hover:bg-teal-500/25'
+            : partiallySaved
+            ? 'border-teal-600/50 bg-teal-500/15 text-teal-800 hover:bg-teal-600 hover:text-white dark:border-teal-400/50 dark:bg-teal-500/15 dark:text-teal-200 dark:hover:bg-teal-600 dark:hover:text-white'
+            : 'border-teal-600/40 bg-teal-600 text-white hover:bg-teal-500 dark:border-teal-500/40 dark:bg-teal-600 dark:hover:bg-teal-500'
+        }`}
+      >
+        {allSaved ? (
+          <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+        ) : (
+          <BookmarkPlus className="h-3 w-3 shrink-0" aria-hidden="true" />
+        )}
+        <span>{label}</span>
+      </button>
+    );
+  };
+
+  const renderMessageRetryButton = (
+    msg: ChatMessage,
+    msgIndex: number,
+    versionCount: number,
+    placement: 'top' | 'bottom'
+  ) => (
+    <button
+      type="button"
+      data-retry-placement={placement}
+      onClick={() => void handleRetryTurn(msgIndex - 1, msg.id)}
+      disabled={streaming || compacting}
+      aria-label={`Regenerate response as version ${msg.content.trim() ? versionCount + 1 : 1}`}
+      title={
+        msg.content.trim()
+          ? `Re-run this prompt and save the new reply as v${versionCount + 1}`
+          : 'Retry this prompt'
+      }
+      className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-medium whitespace-nowrap text-slate-600 transition-colors hover:border-teal-500/40 hover:bg-teal-50 hover:text-teal-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-teal-500/40 dark:hover:bg-teal-950/40 dark:hover:text-teal-300"
+    >
+      <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span>{msg.content.trim() ? `Retry (v${versionCount + 1})` : 'Retry'}</span>
+    </button>
   );
 
   // Stop any in-flight local stream if the pane unmounts (e.g. vault auto-lock) so a late
@@ -281,15 +412,63 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
     [starterCategory, starterQuery]
   );
 
+  const isActivelyGenerating = streaming || compacting || gathering;
+  const generationStatusLabel = gathering
+    ? 'Reading project files…'
+    : compacting
+    ? 'Condensing earlier turns into a summary…'
+    : !modelLoaded
+    ? 'Loading model into memory… (first request after idle can take a minute)'
+    : thinkingText
+    ? 'Reasoning…'
+    : 'Generating response…';
+
+  // Preserve savedSnippets refs written to other messages while a reply was streaming.
+  const mergePreservedSavedSnippets = (nextSession: ChatSession): ChatSession => {
+    const latest = sessionsRef.current.find((s) => s.id === nextSession.id);
+    if (!latest) return nextSession;
+    const latestById = new Map(latest.messages.map((m) => [m.id, m]));
+    return {
+      ...nextSession,
+      messages: nextSession.messages.map((m) => {
+        if (m.savedSnippets && m.savedSnippets.length > 0) return m;
+        const live = latestById.get(m.id);
+        return live?.savedSnippets && live.savedSnippets.length > 0
+          ? { ...m, savedSnippets: live.savedSnippets }
+          : m;
+      }),
+    };
+  };
+
   // Elapsed-time ticker so a slow cold start is visible instead of looking frozen.
   useEffect(() => {
-    if (!streaming && !compacting && !gathering) {
+    if (!isActivelyGenerating) {
       setWaitSeconds(0);
       return;
     }
     const id = setInterval(() => setWaitSeconds((n) => n + 1), 1000);
     return () => clearInterval(id);
-  }, [streaming, compacting, gathering]);
+  }, [isActivelyGenerating]);
+
+  useEffect(() => {
+    if (!onGeneratingChange) return;
+    if (isActivelyGenerating) {
+      onGeneratingChange({
+        active: true,
+        label: generationStatusLabel,
+        waitSeconds,
+        sessionId: streamingSessionId ?? activeSession?.id ?? null,
+      });
+    } else {
+      onGeneratingChange(null);
+    }
+  }, [isActivelyGenerating, generationStatusLabel, waitSeconds, streamingSessionId, activeSession?.id, onGeneratingChange]);
+
+  useEffect(() => {
+    return () => {
+      onGeneratingChange?.(null);
+    };
+  }, [onGeneratingChange]);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -347,6 +526,50 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
     }, 1500);
   };
 
+  const scrollToLiveResponse = () => {
+    const targetMsgId =
+      streamingDraft?.msgId ??
+      activeSession?.messages[activeSession.messages.length - 1]?.id ??
+      null;
+    const container = scrollContainerRef.current;
+    if (scrollEndRef.current) {
+      scrollEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    } else if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+    if (targetMsgId) {
+      setActiveTurnId(targetMsgId);
+      setHighlightedTurnId(targetMsgId);
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = setTimeout(() => {
+        setHighlightedTurnId((curr) => (curr === targetMsgId ? null : curr));
+        highlightTimerRef.current = null;
+      }, 1500);
+    }
+  };
+
+  const handleViewLiveResponse = () => {
+    if (streamingSessionId && activeSession && streamingSessionId !== activeSession.id) {
+      pendingJumpToLiveRef.current = true;
+      onSelectSession(streamingSessionId);
+      return;
+    }
+    scrollToLiveResponse();
+  };
+
+  useEffect(() => {
+    if (pendingJumpToLiveRef.current && (!streamingSessionId || activeSession?.id === streamingSessionId)) {
+      pendingJumpToLiveRef.current = false;
+      requestAnimationFrame(() => scrollToLiveResponse());
+    }
+  }, [activeSession?.id, streamingSessionId]);
+
+  useEffect(() => {
+    if (jumpToLiveNonce === 0) return;
+    const raf = requestAnimationFrame(() => handleViewLiveResponse());
+    return () => cancelAnimationFrame(raf);
+  }, [jumpToLiveNonce]);
+
   const toggleAttachment = (ref: ChatAttachmentRef) => {
     setAttachments((prev) => {
       const same = (a: ChatAttachmentRef) =>
@@ -385,39 +608,6 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
     }
     return blocks;
   };
-
-  // Code blocks whose exact code is already in Snippets are marked "Saved" instead of offering a duplicate save.
-  const findSavedSnippet = useMemo(() => buildSavedCodeIndex(snippets), [snippets]);
-
-  // --- What the model is doing right now (drives the progress indicators and the background badge) --
-  const busy = streaming || compacting || gathering;
-  const phase: GenerationPhase | null = !busy
-    ? null
-    : gathering
-    ? 'reading'
-    : compacting
-    ? 'condensing'
-    : !modelLoaded
-    ? 'loading'
-    : streamingDraft?.text
-    ? 'writing'
-    : 'thinking';
-  const activityRef = useRef(onActivityChange);
-  activityRef.current = onActivityChange;
-  // Report only real transitions: the initial idle state is not news, and a stray "false" before
-  // the first "true" would confuse the page's background badge.
-  const reportedBusy = useRef(false);
-  useEffect(() => {
-    if (reportedBusy.current === busy) return;
-    reportedBusy.current = busy;
-    activityRef.current?.(busy);
-  }, [busy]);
-  useEffect(
-    () => () => {
-      if (reportedBusy.current) activityRef.current?.(false);
-    },
-    []
-  );
 
   // --- Project folder (workspace) -------------------------------------------------------------
   const embedding = useMemo(
@@ -928,6 +1118,17 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
       updatedAt: now,
     };
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+    latestDraftRef.current = '';
+    latestThinkingRef.current = '';
+    setStreamingSessionId(activeSession.id);
+    setStreamingDraft({ msgId: assistantMsgId, text: '' });
+    setThinkingText('');
+    setModelLoaded(false);
+    setStreaming(true);
+    const startedAt = performance.now();
+
     // Persist the user message once up front; stream tokens in-memory to avoid IDB/AES thrashing.
     await onUpdateSession(baseSession, { immediate: true });
     if (!customPrompt) setInput('');
@@ -939,16 +1140,6 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
       setExcludedKeys(new Set());
     }
     setShowAttachDrawer(false);
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-    latestDraftRef.current = '';
-    latestThinkingRef.current = '';
-    setStreamingDraft({ msgId: assistantMsgId, text: '' });
-    setThinkingText('');
-    setModelLoaded(false);
-    setStreaming(true);
-    const startedAt = performance.now();
     const statsBox: { current?: GenerationStats } = {};
     // Session as last persisted; later saves build on it so the stored context/summary are never lost.
     let workingSession = baseSession;
@@ -1112,7 +1303,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
             })
           : [];
 
-      const completedSession: ChatSession = {
+      const completedSession: ChatSession = mergePreservedSavedSnippets({
         ...workingSession,
         messages: workingSession.messages.map((m) =>
           m.id === assistantMsgId
@@ -1128,7 +1319,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
             : m
         ),
         updatedAt: Date.now(),
-      };
+      });
       await onUpdateSession(completedSession, { immediate: true });
 
       // Blocks that did not match (or a cut-off reply): ask once, automatically, for just those blocks.
@@ -1180,9 +1371,313 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
       latestDraftRef.current = '';
       latestThinkingRef.current = '';
       setStreamingDraft(null);
+      setStreamingSessionId(null);
       setThinkingText('');
       setModelLoaded(false);
       setCompacting(false);
+      setGathering(false);
+      setStreaming(false);
+    }
+  };
+
+  const handleSelectMessageVersion = async (msgId: string, nextIndex: number) => {
+    if (!activeSession || streaming || compacting) return;
+    const updatedSession: ChatSession = {
+      ...activeSession,
+      messages: activeSession.messages.map((m) =>
+        m.id === msgId ? selectMessageVersion(m, nextIndex) : m
+      ),
+      updatedAt: Date.now(),
+    };
+    await onUpdateSession(updatedSession, { immediate: true });
+  };
+
+  const handleRetryTurn = async (userMsgIndex: number, existingAssistantMsgId?: string) => {
+    if (!activeSession || streaming || compacting) return;
+    const userMsg = activeSession.messages[userMsgIndex];
+    if (!userMsg || userMsg.role !== 'user') return;
+
+    const text = userMsg.content.trim();
+    if (!text) return;
+
+    setStreamError(null);
+    setContextTrimmed(false);
+    const now = Date.now();
+    const usedAttachments = userMsg.attachments ?? [];
+    const primarySnippetAttachment = usedAttachments.find((a) => a.kind === 'snippet');
+    const resolvedActionKind = primarySnippetAttachment
+      ? inferActionKindFromPrompt(text, userMsg.actionKind)
+      : undefined;
+    const isEditTurn = resolvedActionKind === 'edit';
+
+    const existingAssistant = existingAssistantMsgId
+      ? activeSession.messages.find((m) => m.id === existingAssistantMsgId)
+      : undefined;
+    const assistantMsgId = existingAssistant ? existingAssistant.id : `msg-${crypto.randomUUID()}`;
+    const insertedPlaceholder = !existingAssistant;
+
+    const historyUpToUser = activeSession.messages.slice(0, userMsgIndex + 1);
+    const baseMessages = insertedPlaceholder
+      ? [
+          ...activeSession.messages.slice(0, userMsgIndex + 1),
+          {
+            id: assistantMsgId,
+            role: 'assistant' as const,
+            content: '',
+            model: runtimeConfig.selectedModel,
+            createdAt: now,
+          },
+          ...activeSession.messages.slice(userMsgIndex + 1),
+        ]
+      : activeSession.messages;
+
+    const baseSession: ChatSession = {
+      ...activeSession,
+      messages: baseMessages,
+      updatedAt: now,
+    };
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    latestDraftRef.current = '';
+    latestThinkingRef.current = '';
+    setStreamingSessionId(activeSession.id);
+    setStreamingDraft({ msgId: assistantMsgId, text: '' });
+    setThinkingText('');
+    setModelLoaded(false);
+    setStreaming(true);
+    const startedAt = performance.now();
+
+    if (insertedPlaceholder) {
+      await onUpdateSession(baseSession, { immediate: true });
+    }
+    const statsBox: { current?: GenerationStats } = {};
+    let workingSession = baseSession;
+
+    try {
+      const calibration = getCalibration(runtimeConfig.selectedModel);
+      let summary = activeSession.summary;
+
+      if (runtimeConfig.autoCompact !== false) {
+        const priorMessages = activeSession.messages.slice(0, userMsgIndex);
+        const plan = planCompaction(
+          priorMessages,
+          summary,
+          inputBudgetTokens(promptBudget),
+          calibration.scale
+        );
+        if (plan) {
+          setCompacting(true);
+          try {
+            const summaryText = await compactConversation({
+              config: runtimeConfig,
+              previous: summary,
+              messages: plan.fold,
+              signal: controller.signal,
+              transportHint: probe.transport,
+              calibrationScale: calibration.scale,
+            });
+            summary = {
+              text: summaryText,
+              coversUpToMessageId: plan.coversUpToMessageId,
+              updatedAt: Date.now(),
+              model: runtimeConfig.selectedModel,
+            };
+          } catch (compactErr) {
+            if (isAbortError(compactErr)) throw compactErr;
+          } finally {
+            setCompacting(false);
+          }
+        }
+      }
+
+      let gathered: GatheredContext | null = null;
+      const wsConfig = activeSession.workspace;
+      if (wsConfig && wsState.conn && !userMsg.sentContext) {
+        setGathering(true);
+        try {
+          gathered = await gatherWorkspaceContext({
+            conn: wsState.conn,
+            workspace: wsConfig,
+            question: text,
+            refs: usedAttachments,
+            ...workspaceBudget(inputBudgetTokens(promptBudget)),
+            signal: controller.signal,
+          });
+          if (gathered.warnings.length > 0) {
+            const errorsOnly = gathered.warnings.filter((w) => !w.startsWith('Redacted '));
+            if (errorsOnly.length > 0) setStreamError(errorsOnly.join(' '));
+          }
+        } finally {
+          setGathering(false);
+        }
+      }
+
+      const freshVaultContext = resolveContextBlocks(usedAttachments);
+      const contextBlocks =
+        userMsg.sentContext && freshVaultContext.length === 0 && !gathered
+          ? [{ kind: 'context', title: 'Previously attached context', content: userMsg.sentContext }]
+          : assembleContextBlocks({
+              edit: isEditTurn ? EDIT_INSTRUCTION_BLOCK : null,
+              vault: freshVaultContext,
+              gathered,
+            });
+
+      const built = buildGemmaMessages(
+        runtimeConfig.systemPrompt,
+        historyUpToUser,
+        contextBlocks,
+        promptBudget,
+        { summary, calibration }
+      );
+      if (built.truncated) {
+        setContextTrimmed(true);
+      }
+
+      if (!userMsg.sentContext && (built.sentContext || (gathered && gathered.use.items.length > 0))) {
+        workingSession = {
+          ...baseSession,
+          summary,
+          messages: baseSession.messages.map((m) =>
+            m.id === userMsg.id
+              ? {
+                  ...m,
+                  sentContext: built.sentContext || undefined,
+                  workspaceContext:
+                    gathered && gathered.use.items.length > 0 ? gathered.use : m.workspaceContext,
+                }
+              : m
+          ),
+        };
+        await onUpdateSession(workingSession, { immediate: true });
+      }
+
+      const finalText = await streamLocalGemmaChat({
+        config: isEditTurn
+          ? { ...runtimeConfig, temperature: Math.min(runtimeConfig.temperature, 0.2) }
+          : runtimeConfig,
+        messages: built.messages,
+        transportHint: probe.transport,
+        signal: controller.signal,
+        onStats: (stats) => {
+          statsBox.current = stats;
+        },
+        onFirstByte: () => setModelLoaded(true),
+        onThinking: (t) => {
+          latestThinkingRef.current = t;
+          setThinkingText(t);
+        },
+        onToken: (partial) => {
+          latestDraftRef.current = partial;
+          setStreamingDraft({ msgId: assistantMsgId, text: partial });
+        },
+      });
+
+      const elapsed = Math.round(performance.now() - startedAt);
+      const savedThinking = latestThinkingRef.current.trim() || undefined;
+      const measured = statsBox.current;
+      if (measured) {
+        if (measured.promptTokens) {
+          recordCalibrationSample(runtimeConfig.selectedModel, {
+            estimatedTokens: estimateMessagesTokens(built.messages, 1),
+            observedTokens: measured.promptTokens,
+            promptSide: true,
+          });
+        }
+        if (measured.completionTokens) {
+          recordCalibrationSample(runtimeConfig.selectedModel, {
+            estimatedTokens: estimateTokens(`${finalText}\n${latestThinkingRef.current}`, 1),
+            observedTokens: measured.completionTokens,
+          });
+        }
+      }
+
+      const editSnippets = usedAttachments
+        .filter((a) => a.kind === 'snippet')
+        .map((a) => snippets.find((s) => s.id === a.id))
+        .filter((s): s is CodeSnippet => Boolean(s));
+      const editProposal =
+        isEditTurn && finalText.trim()
+          ? buildProposalFromReply({ reply: finalText, snippets: editSnippets, attempt: 0 })
+          : null;
+      const autoSave = isEditTurn ? !editProposal : shouldAutoSaveChildSnippets(resolvedActionKind || 'chat');
+      const savedSnippets =
+        primarySnippetAttachment && finalText.trim() && autoSave
+          ? await onSaveGeneratedSnippets({
+              parentSnippetId: primarySnippetAttachment.id,
+              actionKind: resolvedActionKind || 'chat',
+              prompt: text,
+              model: runtimeConfig.selectedModel,
+              assistantMarkdown: finalText,
+            })
+          : [];
+
+      const nextVersion = {
+        content: finalText || 'Empty response returned by local Gemma model.',
+        thinking: savedThinking,
+        model: runtimeConfig.selectedModel,
+        createdAt: Date.now(),
+        durationMs: elapsed,
+        stats: measured,
+        edits: editProposal ?? undefined,
+        savedSnippets: savedSnippets.length > 0 ? savedSnippets : undefined,
+      };
+
+      const completedSession: ChatSession = mergePreservedSavedSnippets({
+        ...workingSession,
+        messages: workingSession.messages.map((m) =>
+          m.id === assistantMsgId ? appendMessageVersion(m, nextVersion) : m
+        ),
+        updatedAt: Date.now(),
+      });
+      await onUpdateSession(completedSession, { immediate: true });
+    } catch (err) {
+      const isAbort = isAbortError(err);
+      const partial = latestDraftRef.current.trim();
+      const savedThinking = latestThinkingRef.current.trim() || undefined;
+      if (!isAbort) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to reach local Google Gemma runtime.';
+        setStreamError(message);
+      }
+
+      if (partial) {
+        const partialVersion = {
+          content: partial,
+          thinking: savedThinking,
+          model: runtimeConfig.selectedModel,
+          createdAt: Date.now(),
+        };
+        const savedSession: ChatSession = {
+          ...workingSession,
+          messages: workingSession.messages.map((m) =>
+            m.id === assistantMsgId ? appendMessageVersion(m, partialVersion) : m
+          ),
+          updatedAt: Date.now(),
+        };
+        await onUpdateSession(savedSession, { immediate: true });
+      } else if (insertedPlaceholder) {
+        // Remove the empty placeholder so the unanswered user message stays ready to retry again.
+        const cleanedSession: ChatSession = {
+          ...workingSession,
+          messages: workingSession.messages.filter((m) => m.id !== assistantMsgId),
+          updatedAt: Date.now(),
+        };
+        await onUpdateSession(cleanedSession, { immediate: true });
+      }
+      // When regenerating an existing answered message fails with no output, keep prior versions untouched.
+    } finally {
+      abortRef.current = null;
+      latestDraftRef.current = '';
+      latestThinkingRef.current = '';
+      setStreamingDraft(null);
+      setStreamingSessionId(null);
+      setThinkingText('');
+      setModelLoaded(false);
+      setCompacting(false);
+      setGathering(false);
       setStreaming(false);
     }
   };
@@ -1192,8 +1687,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-slate-50 dark:bg-[#0B1120]">
-      {phase && <GenerationProgress variant="bar" phase={phase} seconds={waitSeconds} />}
+    <div className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-[#0B1120]">
       {/* Runtime Status & Session Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -1404,9 +1898,18 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
               const displayContent = isStreamingThis ? streamingDraft.text : msg.content;
               const displayThinking = isStreamingThis ? thinkingText : msg.thinking || '';
               const precedingUser =
-                msg.role === 'assistant' && msgIndex > 0
+                msg.role === 'assistant' && msgIndex > 0 && activeSession.messages[msgIndex - 1]?.role === 'user'
                   ? activeSession.messages[msgIndex - 1]
                   : undefined;
+              const isUnansweredUser =
+                msg.role === 'user' &&
+                activeSession.messages[msgIndex + 1]?.role !== 'assistant';
+              const versionCount = msg.role === 'assistant' ? (msg.versions?.length ?? 1) : 1;
+              const activeVerIdx = msg.role === 'assistant' ? getActiveVersionIndex(msg) : 0;
+              const msgSnippetStats =
+                msg.role === 'assistant' && !isStreamingThis
+                  ? getMessageSnippetStats(activeSession, msg.id, snippets)
+                  : null;
               const turnParentSnippetId = precedingUser?.attachments?.find(
                 (a) => a.kind === 'snippet'
               )?.id;
@@ -1426,18 +1929,56 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                       : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/70'
                   } ${isJumpedHighlight ? 'ring-2 ring-teal-500/70 ring-offset-2 ring-offset-slate-50 dark:ring-offset-[#0B1120]' : ''}`}
                 >
-                <div className="mb-2 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                   <span className="font-medium text-slate-800 dark:text-slate-200">
                     {msg.role === 'user' ? 'Developer' : msg.model || runtimeConfig.selectedModel}
                   </span>
-                  <span className="tabular-nums">
-                    {new Date(msg.createdAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                    {msg.durationMs ? ` · ${(msg.durationMs / 1000).toFixed(1)}s` : ''}
-                    {msg.stats?.tokensPerSecond ? ` · ${msg.stats.tokensPerSecond} tok/s` : ''}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {msg.role === 'assistant' && versionCount > 1 && !isStreamingThis && (
+                      <div
+                        role="group"
+                        aria-label="Response versions"
+                        className="inline-flex items-center overflow-hidden rounded-md border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void handleSelectMessageVersion(msg.id, activeVerIdx - 1)}
+                          disabled={activeVerIdx === 0 || streaming || compacting}
+                          aria-label="Previous response version"
+                          title="Previous response version"
+                          className="flex h-6 w-6 cursor-pointer items-center justify-center text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <span className="px-1.5 font-mono text-[11px] font-medium tabular-nums text-slate-700 dark:text-slate-200">
+                          v{activeVerIdx + 1}/{versionCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleSelectMessageVersion(msg.id, activeVerIdx + 1)}
+                          disabled={activeVerIdx >= versionCount - 1 || streaming || compacting}
+                          aria-label="Next response version"
+                          title="Next response version"
+                          className="flex h-6 w-6 cursor-pointer items-center justify-center text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                    <span className="tabular-nums">
+                      {new Date(msg.createdAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                      {msg.durationMs ? ` · ${(msg.durationMs / 1000).toFixed(1)}s` : ''}
+                      {msg.stats?.tokensPerSecond ? ` · ${msg.stats.tokensPerSecond} tok/s` : ''}
+                    </span>
+                    {msg.role === 'assistant' && precedingUser && !isStreamingThis &&
+                      renderMessageRetryButton(msg, msgIndex, versionCount, 'top')}
+                    {msg.role === 'assistant' && msgSnippetStats && !isStreamingThis && (
+                      renderMessageSaveAllButton(msg, msgSnippetStats, 'top')
+                    )}
+                  </div>
                 </div>
 
                 {msg.attachments && msg.attachments.length > 0 && (() => {
@@ -1713,9 +2254,29 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                 )}
 
                 {msg.role === 'user' ? (
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900 dark:text-slate-100">
-                    {displayContent}
-                  </p>
+                  <div className="space-y-2.5">
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900 dark:text-slate-100">
+                      {displayContent}
+                    </p>
+                    {isUnansweredUser && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-teal-600/15 pt-2 text-xs text-slate-600 dark:border-teal-500/20 dark:text-slate-400">
+                        <span className="text-[11px] text-amber-700 dark:text-amber-400">
+                          No response received yet (interrupted or timed out).
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleRetryTurn(msgIndex)}
+                          disabled={streaming || compacting}
+                          aria-label="Retry this prompt"
+                          title="Re-run this prompt inside the same conversation"
+                          className="inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border border-teal-600/40 bg-teal-600 px-2.5 text-xs font-medium text-white transition-colors hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          Retry
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ) : displayContent ? (
                   <div className="space-y-3">
                     {displayThinking && (
@@ -1728,22 +2289,54 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                     )}
                     <MarkdownRenderer
                       content={displayContent}
+                      getCodeBlockSaveProps={
+                        msgSnippetStats && onSaveAllChatSnippets && !turnParentSnippetId
+                          ? (blockIndex) => {
+                              const existing = msgSnippetStats.savedByIndex[blockIndex];
+                              return {
+                                isSaved: Boolean(existing),
+                                onOpenSaved:
+                                  existing && onOpenSnippet
+                                    ? () => onOpenSnippet(existing.id)
+                                    : undefined,
+                                onSave: () => void handleSaveMessageSnippets(msg.id, blockIndex),
+                              };
+                            }
+                          : undefined
+                      }
                       onSaveSnippet={(code, language) =>
                         void onSaveSnippetFromCode(
                           code,
                           language,
                           turnParentSnippetId,
-                          turnActionKind,
-                          activeSession
-                            ? { sessionId: activeSession.id, messageId: msg.id, prompt: precedingUser?.content ?? '' }
-                            : undefined
+                          turnActionKind
                         )
                       }
-                      findSavedSnippet={findSavedSnippet}
-                      onOpenSavedSnippet={onOpenSnippet}
                     />
-                    {isStreamingThis && phase && (
-                      <GenerationProgress variant="compact" phase={phase} seconds={waitSeconds} reasoning={runtimeConfig.reasoning !== 'off'} />
+                    {isStreamingThis && (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className="space-y-1.5 border-t border-slate-200/80 pt-2.5 text-xs text-slate-600 dark:border-slate-800/80 dark:text-slate-300"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-teal-700 dark:text-teal-300">
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                            <span className="truncate">{generationStatusLabel}</span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                            {waitSeconds}s · ~{estimateTokens(displayContent)} tok
+                          </span>
+                        </div>
+                        <div
+                          role="progressbar"
+                          aria-label="Local model generation in progress"
+                          aria-valuetext={`${generationStatusLabel} ${waitSeconds}s`}
+                          className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800"
+                        >
+                          <div className="gemma-progress-bar h-full w-1/3 rounded-full bg-teal-500 dark:bg-teal-400" />
+                        </div>
+                      </div>
                     )}
                     {msg.edits && !isStreamingThis && (
                       <EditProposalCard
@@ -1760,61 +2353,92 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                         onOpenSnippet={onOpenSnippet}
                       />
                     )}
-                    {msg.savedSnippets && msg.savedSnippets.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-2.5 text-xs text-slate-600 dark:border-slate-800/80 dark:text-slate-400">
-                        <span className="inline-flex items-center gap-1 font-medium text-teal-700 dark:text-teal-400">
-                          <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-                          Saved to Snippets
-                          {msg.savedSnippets[0]?.parentTitle
-                            ? ` under "${msg.savedSnippets[0].parentTitle}"`
-                            : ''}
-                          :
-                        </span>
-                        {msg.savedSnippets.map((savedRef) => {
-                          const liveSaved = snippets.find((s) => s.id === savedRef.id);
-                          if (!liveSaved) {
-                            return (
-                              <span
-                                key={savedRef.id}
-                                className="inline-flex max-w-full items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2 py-1 font-mono text-[11px] font-medium text-rose-700 dark:border-rose-400/30 dark:bg-rose-950/40 dark:text-rose-300"
-                                title={`Derived snippet "${savedRef.title}" was deleted from the Snippets tab`}
-                              >
-                                <Trash2
-                                  className="h-3 w-3 shrink-0 text-rose-600 dark:text-rose-400"
-                                  aria-label="Deleted snippet"
-                                />
-                                <span className="truncate line-through decoration-rose-500/60">
-                                  {savedRef.title}
-                                </span>
-                                <span className="font-sans text-[10px] font-semibold">Deleted</span>
+                    {((msg.savedSnippets && msg.savedSnippets.length > 0) ||
+                      (msgSnippetStats && msgSnippetStats.total > 0 && onSaveAllChatSnippets) ||
+                      (precedingUser && !isStreamingThis)) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-xs text-slate-600 dark:border-slate-800/80 dark:text-slate-400">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          {msg.savedSnippets && msg.savedSnippets.length > 0 && (
+                            <>
+                              <span className="inline-flex items-center gap-1 font-medium text-teal-700 dark:text-teal-400">
+                                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                                Saved to Snippets
+                                {msg.savedSnippets[0]?.parentTitle
+                                  ? ` under "${msg.savedSnippets[0].parentTitle}"`
+                                  : ''}
+                                :
                               </span>
-                            );
-                          }
-                          return (
-                            <button
-                              key={savedRef.id}
-                              type="button"
-                              onClick={() => onOpenSnippet?.(savedRef.id)}
-                              className="max-w-full truncate rounded-md border border-teal-600/30 bg-teal-500/10 px-2 py-1 font-mono text-[11px] font-medium text-teal-800 hover:bg-teal-500/20 dark:text-teal-300"
-                              title={`Open ${liveSaved.title} in Snippets`}
-                            >
-                              {liveSaved.title}
-                            </button>
-                          );
-                        })}
+                              {msg.savedSnippets.map((savedRef) => {
+                                const liveSaved = snippets.find((s) => s.id === savedRef.id);
+                                if (!liveSaved) {
+                                  return (
+                                    <span
+                                      key={savedRef.id}
+                                      className="inline-flex max-w-full items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2 py-1 font-mono text-[11px] font-medium text-rose-700 dark:border-rose-400/30 dark:bg-rose-950/40 dark:text-rose-300"
+                                      title={`Derived snippet "${savedRef.title}" was deleted from the Snippets tab`}
+                                    >
+                                      <Trash2
+                                        className="h-3 w-3 shrink-0 text-rose-600 dark:text-rose-400"
+                                        aria-label="Deleted snippet"
+                                      />
+                                      <span className="truncate line-through decoration-rose-500/60">
+                                        {savedRef.title}
+                                      </span>
+                                      <span className="font-sans text-[10px] font-semibold">Deleted</span>
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <button
+                                    key={savedRef.id}
+                                    type="button"
+                                    onClick={() => onOpenSnippet?.(savedRef.id)}
+                                    className="max-w-full truncate rounded-md border border-teal-600/30 bg-teal-500/10 px-2 py-1 font-mono text-[11px] font-medium text-teal-800 hover:bg-teal-500/20 dark:text-teal-300"
+                                    title={`Open ${liveSaved.title} in Snippets`}
+                                  >
+                                    {liveSaved.title}
+                                  </button>
+                                );
+                              })}
+                            </>
+                          )}
+                        </div>
+                        {!isStreamingThis && (
+                          <div className="ml-auto flex shrink-0 items-center gap-2">
+                            {precedingUser &&
+                              renderMessageRetryButton(msg, msgIndex, versionCount, 'bottom')}
+                            {msgSnippetStats &&
+                              renderMessageSaveAllButton(msg, msgSnippetStats, 'bottom')}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 ) : isStreamingThis ? (
-                  <div className="space-y-2 font-mono text-xs text-slate-500 dark:text-slate-400">
-                    <GenerationProgress
-                      variant="full"
-                      phase={phase ?? 'thinking'}
-                      seconds={waitSeconds}
-                      reasoning={runtimeConfig.reasoning !== 'off'}
-                    />
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-2 font-medium text-teal-700 dark:text-teal-300">
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                        <span className="truncate">{generationStatusLabel}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                        {waitSeconds}s
+                      </span>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label="Local model generation in progress"
+                      aria-valuetext={`${generationStatusLabel} ${waitSeconds}s`}
+                      className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800"
+                    >
+                      <div className="gemma-progress-bar h-full w-1/3 rounded-full bg-teal-500 dark:bg-teal-400" />
+                    </div>
                     {thinkingText && (
-                      <details className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
+                      <details className="rounded-lg border border-slate-200 p-2 font-mono text-slate-500 dark:border-slate-800 dark:text-slate-400">
                         <summary className="cursor-pointer select-none">Show reasoning</summary>
                         <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">
                           {thinkingText}
@@ -1997,6 +2621,43 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
               })
             }
           />
+          {isActivelyGenerating && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="generation-progress-bar"
+              className="space-y-1.5 rounded-xl border border-teal-600/30 bg-teal-50/70 px-3 py-2 text-xs text-teal-900 dark:border-teal-500/30 dark:bg-teal-950/30 dark:text-teal-100"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                  <span className="truncate">
+                    {streamingSessionId && activeSession && streamingSessionId !== activeSession.id
+                      ? `Answering in another chat · ${generationStatusLabel}`
+                      : generationStatusLabel}
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-teal-700 dark:text-teal-300">
+                    {waitSeconds}s
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleViewLiveResponse}
+                  className="shrink-0 cursor-pointer rounded-md border border-teal-600/40 bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-teal-800 hover:bg-white dark:border-teal-500/40 dark:bg-slate-900/80 dark:text-teal-200 dark:hover:bg-slate-900"
+                >
+                  View live response
+                </button>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Response generation progress"
+                aria-valuetext={`${generationStatusLabel} ${waitSeconds}s`}
+                className="h-1.5 w-full overflow-hidden rounded-full bg-teal-200/70 dark:bg-teal-950"
+              >
+                <div className="gemma-progress-bar h-full w-1/3 rounded-full bg-teal-600 dark:bg-teal-400" />
+              </div>
+            </div>
+          )}
           <ContextBar
             usage={meterUsage}
             lastStats={lastStats}
@@ -2149,7 +2810,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                 onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
                 role="combobox"
                 aria-expanded={mentionOpen && mentionCandidates.length > 0}
-                aria-controls={mentionOpen ? `${mentionId}-list` : undefined}
+                aria-controls={mentionOpen && mentionCandidates.length > 0 ? `${mentionId}-list` : undefined}
                 aria-autocomplete="list"
                 aria-activedescendant={
                   mentionOpen && mentionCandidates.length > 0
@@ -2197,10 +2858,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                 aria-label="Stop generation"
                 className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-red-600 text-white hover:bg-red-500"
               >
-                <span className="relative flex h-6 w-6 items-center justify-center" aria-hidden="true">
-                  <span className="absolute inset-0 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:animate-none" />
-                  <Square className="h-2.5 w-2.5 fill-current" />
-                </span>
+                <Square className="h-4 w-4 fill-current" />
               </button>
             ) : (
               <button

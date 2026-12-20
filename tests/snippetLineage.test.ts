@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  buildGroupedSnippetRows,
-  buildSavedCodeIndex,
   buildSnippetTree,
+  CHAT_GROUP_TAG,
   createChildSnippets,
+  createSessionSnippetGroup,
   extractFencedCodeBlocks,
+  extractSessionCodeBlocks,
+  getMessageSnippetStats,
+  getSessionSnippetStats,
   inferActionKindFromPrompt,
-  inferSnippetOrigins,
 } from '../src/lib/snippetLineage.ts';
 import type { ChatSession, CodeSnippet } from '../src/types/vault.ts';
 
@@ -161,62 +163,274 @@ test('inferActionKindFromPrompt detects all snippet actions', () => {
   assert.equal(inferActionKindFromPrompt('Make it asynchronous'), 'chat');
 });
 
-// ---------------------------------------------------------------------------------------------
-// Duplicate detection and per-reply grouping
-// ---------------------------------------------------------------------------------------------
+test('extractSessionCodeBlocks collects closed blocks across messages and skips excluded streaming message', () => {
+  const session: ChatSession = {
+    id: 'chat-1',
+    projectId: 'proj-core',
+    title: 'Retry Architecture',
+    createdAt: 100,
+    updatedAt: 500,
+    messages: [
+      { id: 'u1', role: 'user', content: 'Show retry helper', createdAt: 100 },
+      {
+        id: 'a1',
+        role: 'assistant',
+        model: 'gemma4:e4b',
+        createdAt: 200,
+        content: [
+          'Here is the helper:',
+          '```ts\nexport function retry() {}\n```',
+          'And an empty block:',
+          '```ts\n   \n```',
+          'And a second block:',
+          '```python\ndef sleep(): pass\n```',
+        ].join('\n'),
+      },
+      { id: 'u2', role: 'user', content: 'Add tests', createdAt: 300 },
+      {
+        id: 'a2',
+        role: 'assistant',
+        model: 'gemma4:e4b',
+        createdAt: 400,
+        content: '```ts\ntest("retry", () => {});\n```\n```ts\nconst cutOff =',
+      },
+    ],
+  };
 
-const direct = (id: string, code: string, n: number, extra: Partial<CodeSnippet> = {}): CodeSnippet => ({
-  id,
-  projectId: 'p',
-  version: 1,
-  title: id,
-  language: 'cpp',
-  code,
-  notes: 'Saved directly from GemmaVault workspace.',
-  tags: ['gemma'],
-  favorite: false,
-  createdAt: n,
-  updatedAt: n,
-  ...extra,
-});
-
-test('buildSavedCodeIndex finds a snippet holding the same code, ignoring line endings and outer blank space', () => {
-  const find = buildSavedCodeIndex([direct('a', 'int x;\nint y;', 1)]);
-  assert.equal(find('int x;\r\nint y;\n\n')?.id, 'a');
-  assert.equal(find('int x;'), undefined);
-  assert.equal(find('   '), undefined);
-});
-
-test('inferSnippetOrigins matches earlier direct saves to the reply that produced them', () => {
-  const sessions = [
-    {
-      id: 'c1',
-      messages: [
-        { id: 'u1', role: 'user', content: 'write a predictor' },
-        { id: 'a1', role: 'assistant', content: '```bash\ng++ p.cpp\n```\ntext\n```bash\n./p\n```' },
-      ],
-    },
-  ] as unknown as ChatSession[];
-  const snippets = [direct('s1', 'g++ p.cpp', 1), direct('s2', './p', 2), direct('s3', 'unrelated', 3), direct('s4', './p', 4, { parentId: 's1' })];
-  const origins = inferSnippetOrigins(sessions, snippets);
-  assert.deepEqual([...origins.keys()].sort(), ['s1', 's2']);
-  assert.deepEqual(origins.get('s1'), { sessionId: 'c1', messageId: 'a1', prompt: 'write a predictor' });
-});
-
-test('buildGroupedSnippetRows bundles snippets from one reply under a header, with derived snippets nested below', () => {
-  const origin = { sessionId: 'c1', messageId: 'a1', prompt: 'write a predictor' };
-  const snippets = [
-    direct('s1', 'one', 1, { origin }),
-    direct('s2', 'two', 2, { origin }),
-    direct('lone', 'x', 3, { origin: { ...origin, messageId: 'a2' } }),
-    direct('plain', 'y', 4),
-    direct('kid', 'one v2', 5, { parentId: 's1', notes: 'Derived' }),
-  ];
-  const rows = buildGroupedSnippetRows(snippets, snippets);
-  const labels = rows.map((r) => (r.kind === 'group' ? `G:${r.count}:${r.prompt}` : `${r.node.depth}:${r.node.snippet.id}`));
-  assert.deepEqual(labels, ['G:2:write a predictor', '1:s1', '2:kid', '1:s2', '0:lone', '0:plain']);
+  const all = extractSessionCodeBlocks(session);
+  assert.equal(all.length, 3);
   assert.deepEqual(
-    rows.filter((r) => r.kind === 'snippet').map((r) => (r.kind === 'snippet' ? r.groupKey : '')),
-    ['a1', 'a1', 'a1', undefined, undefined]
+    all.map((e) => [e.messageId, e.blockIndex, e.block.language, e.prompt]),
+    [
+      ['a1', 0, 'typescript', 'Show retry helper'],
+      ['a1', 1, 'python', 'Show retry helper'],
+      ['a2', 0, 'typescript', 'Add tests'],
+    ]
   );
+
+  const withoutStreaming = extractSessionCodeBlocks(session, { excludeMessageId: 'a2' });
+  assert.equal(withoutStreaming.length, 2);
+});
+
+test('createSessionSnippetGroup nests all chat snippets under one parent node and stays idempotent', () => {
+  let seq = 0;
+  const makeId = () => `s-${++seq}`;
+  const session: ChatSession = {
+    id: 'chat-batch',
+    projectId: 'proj-core',
+    title: 'API Client Helpers',
+    createdAt: 100,
+    updatedAt: 400,
+    messages: [
+      { id: 'u1', role: 'user', content: 'Write fetch wrapper', createdAt: 100 },
+      {
+        id: 'a1',
+        role: 'assistant',
+        model: 'gemma4:e4b',
+        createdAt: 200,
+        content: '```ts\nexport const a = 1;\n```\n```ts\nexport const b = 2;\n```',
+      },
+      { id: 'u2', role: 'user', content: 'Add parser', createdAt: 300 },
+      {
+        id: 'a2',
+        role: 'assistant',
+        model: 'gemma4:e4b',
+        createdAt: 400,
+        content: '```ts\nexport const c = 3;\n```',
+      },
+    ],
+  };
+
+  // First save creates one parent group node and 3 child snippets beneath it.
+  const first = createSessionSnippetGroup({
+    session,
+    existingSnippets: [],
+    targetProjectId: 'proj-core',
+    now: 1000,
+    makeId,
+  });
+  assert.equal(first.rootCreated, true);
+  assert.ok(first.root);
+  assert.equal(first.root.title, 'API Client Helpers');
+  assert.ok(first.root.tags.includes(CHAT_GROUP_TAG));
+  assert.equal(first.created.length, 3);
+  assert.equal(first.alreadySavedCount, 0);
+  assert.ok(first.created.every((c) => c.parentId === first.root!.id));
+  assert.ok(first.created.every((c) => c.sourceSessionId === 'chat-batch'));
+  assert.equal(first.savedRefsByMessageId['a1'].length, 2);
+  assert.equal(first.savedRefsByMessageId['a2'].length, 1);
+
+  const afterFirst = [first.root, ...first.created];
+  const tree = buildSnippetTree(afterFirst, afterFirst);
+  assert.deepEqual(
+    tree.map((n) => [n.snippet.id, n.depth, n.childCount]),
+    [
+      [first.root.id, 0, 3],
+      [first.created[0].id, 1, 0],
+      [first.created[1].id, 1, 0],
+      [first.created[2].id, 1, 0],
+    ]
+  );
+
+  // Re-running with the same chat skips all 3 already-saved snippets.
+  const second = createSessionSnippetGroup({
+    session,
+    existingSnippets: afterFirst,
+    targetProjectId: 'proj-core',
+    now: 2000,
+    makeId,
+  });
+  assert.equal(second.created.length, 0);
+  assert.equal(second.alreadySavedCount, 3);
+  assert.equal(second.root?.id, first.root.id);
+
+  // Adding a new reply saves only the new snippet under the SAME parent node.
+  const extendedSession: ChatSession = {
+    ...session,
+    messages: [
+      ...session.messages,
+      { id: 'u3', role: 'user', content: 'Add logger', createdAt: 500 },
+      {
+        id: 'a3',
+        role: 'assistant',
+        model: 'gemma4:e4b',
+        createdAt: 600,
+        content: '```ts\nexport const log = console.log;\n```',
+      },
+    ],
+  };
+  const third = createSessionSnippetGroup({
+    session: extendedSession,
+    existingSnippets: afterFirst,
+    targetProjectId: 'proj-core',
+    now: 3000,
+    makeId,
+  });
+  assert.equal(third.rootCreated, false);
+  assert.equal(third.root?.id, first.root.id);
+  assert.equal(third.alreadySavedCount, 3);
+  assert.equal(third.created.length, 1);
+  assert.equal(third.created[0].parentId, first.root.id);
+  assert.match(third.created[0].title, /^4\/4 · TYPESCRIPT ·/);
+
+  // Deleting one saved child lets Save All recreate just that missing child.
+  const missingOne = [first.root, first.created[0], first.created[2]];
+  const stats = getSessionSnippetStats(session, missingOne);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.alreadySaved, 2);
+  assert.equal(stats.unsaved, 1);
+  assert.equal(stats.unsavedEntries[0].blockIndex, 1);
+
+  // A block already auto-saved via msg.savedSnippets is also recognised and not duplicated.
+  const autoSavedChild = makeSnippet({
+    id: 'auto-1',
+    parentId: 'orig-parent',
+    title: 'v2 Refactor · Orig',
+    language: 'typescript',
+    code: 'export const autoCode = 42;',
+  });
+  const autoSession: ChatSession = {
+    id: 'chat-auto',
+    projectId: 'proj-core',
+    title: 'Auto Saved Chat',
+    createdAt: 1,
+    updatedAt: 2,
+    messages: [
+      { id: 'au1', role: 'user', content: 'Refactor', createdAt: 1 },
+      {
+        id: 'aa1',
+        role: 'assistant',
+        createdAt: 2,
+        content: '```ts\nexport const autoCode = 42;\n```\n```ts\nexport const extra = 99;\n```',
+        savedSnippets: [{ id: 'auto-1', title: autoSavedChild.title }],
+      },
+    ],
+  };
+  const autoRes = createSessionSnippetGroup({
+    session: autoSession,
+    existingSnippets: [autoSavedChild],
+    targetProjectId: 'proj-core',
+    now: 4000,
+    makeId,
+  });
+  assert.equal(autoRes.alreadySavedCount, 1);
+  assert.equal(autoRes.created.length, 1);
+  assert.equal(autoRes.created[0].code, 'export const extra = 99;');
+});
+
+test('createSessionSnippetGroup supports single-block and per-message saves under one parent node', () => {
+  let seq = 0;
+  const makeId = () => `m-${++seq}`;
+  const session: ChatSession = {
+    id: 'chat-scoped',
+    projectId: 'proj-core',
+    title: 'Scoped PHP Courseware',
+    createdAt: 100,
+    updatedAt: 400,
+    messages: [
+      { id: 'u1', role: 'user', content: 'Part 1', createdAt: 100 },
+      {
+        id: 'a1',
+        role: 'assistant',
+        createdAt: 200,
+        content: '```ts\nexport const one = 1;\n```\n```ts\nexport const two = 2;\n```',
+      },
+      { id: 'u2', role: 'user', content: 'Part 2', createdAt: 300 },
+      {
+        id: 'a2',
+        role: 'assistant',
+        createdAt: 400,
+        content: '```ts\nexport const three = 3;\n```',
+      },
+    ],
+  };
+
+  // Save only block index 1 from a1 first: gets numbered 2/3 under a new root.
+  const first = createSessionSnippetGroup({
+    session,
+    existingSnippets: [],
+    targetProjectId: 'proj-core',
+    onlyMessageId: 'a1',
+    onlyBlockIndex: 1,
+    now: 1000,
+    makeId,
+  });
+  assert.equal(first.rootCreated, true);
+  assert.equal(first.created.length, 1);
+  assert.equal(first.created[0].parentId, first.root!.id);
+  assert.match(first.created[0].title, /^2\/3 · TYPESCRIPT ·/);
+
+  let store = [first.root!, ...first.created];
+  const stats1 = getMessageSnippetStats(session, 'a1', store);
+  assert.equal(stats1.total, 2);
+  assert.equal(stats1.saved, 1);
+  assert.equal(stats1.unsaved, 1);
+  assert.equal(stats1.savedByIndex[0], undefined);
+  assert.equal(stats1.savedByIndex[1]?.id, first.created[0].id);
+
+  // Save remaining blocks in a1 only: reuses root and only creates block 0 (1/3).
+  const second = createSessionSnippetGroup({
+    session,
+    existingSnippets: store,
+    targetProjectId: 'proj-core',
+    onlyMessageId: 'a1',
+    now: 2000,
+    makeId,
+  });
+  assert.equal(second.rootCreated, false);
+  assert.equal(second.root?.id, first.root!.id);
+  assert.equal(second.alreadySavedCount, 1);
+  assert.equal(second.created.length, 1);
+  assert.match(second.created[0].title, /^1\/3 · TYPESCRIPT ·/);
+
+  store = [...store, ...second.created];
+  const stats2 = getMessageSnippetStats(session, 'a1', store);
+  assert.equal(stats2.total, 2);
+  assert.equal(stats2.saved, 2);
+  assert.equal(stats2.unsaved, 0);
+
+  const a2Stats = getMessageSnippetStats(session, 'a2', store);
+  assert.equal(a2Stats.total, 1);
+  assert.equal(a2Stats.saved, 0);
+  assert.equal(a2Stats.unsaved, 1);
 });

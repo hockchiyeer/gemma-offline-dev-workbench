@@ -1,5 +1,11 @@
 import { normalizeLanguage } from './syntax';
-import type { ChatSession, CodeSnippet, SnippetActionKind, SnippetOrigin, SupportedLanguage } from '../types/vault';
+import type {
+  ChatSession,
+  CodeSnippet,
+  SavedSnippetRef,
+  SnippetActionKind,
+  SupportedLanguage,
+} from '../types/vault';
 
 export interface ExtractedCodeBlock {
   code: string;
@@ -313,107 +319,336 @@ export function extractSnippetSnapshotFromSentContext(
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Duplicate detection and per-reply grouping
-// ---------------------------------------------------------------------------------------------
+export const CHAT_GROUP_TAG = 'chat-group';
 
-/** Code compared for "is this already saved": line endings and surrounding blank space are ignored. */
-export function normalizeCodeForMatch(code: string): string {
-  return code.replace(/\r\n/g, '\n').trim();
+export interface ChatCodeBlockEntry {
+  messageId: string;
+  messageVersion?: number;
+  blockIndex: number;
+  prompt: string;
+  model?: string;
+  createdAt: number;
+  block: ExtractedCodeBlock;
 }
-
-/** A lookup from a code block's text to the snippet that already holds exactly that code. */
-export function buildSavedCodeIndex(snippets: CodeSnippet[]): (code: string) => CodeSnippet | undefined {
-  const byCode = new Map<string, CodeSnippet>();
-  for (const s of snippets) {
-    const key = normalizeCodeForMatch(s.code);
-    if (key && !byCode.has(key)) byCode.set(key, s);
-  }
-  return (code) => byCode.get(normalizeCodeForMatch(code));
-}
-
-/** Prefix of the note written when a code block is saved on its own (not derived from a snippet). */
-export const DIRECT_SAVE_NOTE_PREFIX = 'Saved directly from GemmaVault workspace';
 
 /**
- * Finds the chat reply behind snippets that were saved before `origin` was recorded: a snippet saved
- * directly from a code block is matched to the assistant message that contains exactly that code.
- * Nothing is written; the result is only used to group the list.
+ * Extracts all complete (closed, non-empty) fenced code blocks across every assistant
+ * message in a chat session, in chronological order.
  */
-export function inferSnippetOrigins(sessions: ChatSession[], snippets: CodeSnippet[]): Map<string, SnippetOrigin> {
-  const out = new Map<string, SnippetOrigin>();
-  const wanted = snippets.filter((s) => !s.origin && !s.parentId && s.notes.startsWith(DIRECT_SAVE_NOTE_PREFIX));
-  if (wanted.length === 0) return out;
-  const byCode = new Map<string, SnippetOrigin>();
-  for (const session of sessions) {
-    session.messages.forEach((msg, i) => {
-      if (msg.role !== 'assistant' || !msg.content) return;
-      let prompt = '';
-      for (let k = i - 1; k >= 0; k--) {
-        if (session.messages[k].role === 'user') {
-          prompt = session.messages[k].content;
-          break;
-        }
-      }
-      for (const block of extractFencedCodeBlocks(msg.content)) {
-        const key = normalizeCodeForMatch(block.code);
-        if (key && !byCode.has(key)) byCode.set(key, { sessionId: session.id, messageId: msg.id, prompt });
-      }
-    });
-  }
-  for (const s of wanted) {
-    const hit = byCode.get(normalizeCodeForMatch(s.code));
-    if (hit) out.set(s.id, hit);
-  }
-  return out;
-}
+export function extractSessionCodeBlocks(
+  session: ChatSession,
+  opts?: { excludeMessageId?: string }
+): ChatCodeBlockEntry[] {
+  const entries: ChatCodeBlockEntry[] = [];
+  let lastUserPrompt = '';
 
-export type SnippetListRow =
-  | { kind: 'group'; key: string; prompt: string; count: number }
-  | { kind: 'snippet'; node: SnippetTreeNode; groupKey?: string };
-
-/**
- * The snippet tree with top-level snippets saved from the same chat reply bundled under one group
- * header (members, and anything derived from them, are indented one level). A reply with a single
- * saved snippet is left as a plain row.
- */
-export function buildGroupedSnippetRows(
-  visibleSnippets: CodeSnippet[],
-  allSnippets: CodeSnippet[] = visibleSnippets,
-  inferred: Map<string, SnippetOrigin> = new Map()
-): SnippetListRow[] {
-  const nodes = buildSnippetTree(visibleSnippets, allSnippets);
-  const subtrees: SnippetTreeNode[][] = [];
-  for (const node of nodes) {
-    if (node.depth === 0 || subtrees.length === 0) subtrees.push([node]);
-    else subtrees[subtrees.length - 1].push(node);
-  }
-  const originOf = (n: SnippetTreeNode): SnippetOrigin | undefined =>
-    n.snippet.parentId ? undefined : n.snippet.origin ?? inferred.get(n.snippet.id);
-  const members = new Map<string, SnippetTreeNode[][]>();
-  for (const tree of subtrees) {
-    const o = originOf(tree[0]);
-    if (!o) continue;
-    const list = members.get(o.messageId);
-    if (list) list.push(tree);
-    else members.set(o.messageId, [tree]);
-  }
-  const rows: SnippetListRow[] = [];
-  const emitted = new Set<string>();
-  for (const tree of subtrees) {
-    const o = originOf(tree[0]);
-    const group = o ? members.get(o.messageId) : undefined;
-    if (!o || !group || group.length < 2) {
-      for (const node of tree) rows.push({ kind: 'snippet', node });
+  for (const msg of session.messages) {
+    if (msg.role === 'user') {
+      lastUserPrompt = msg.content;
       continue;
     }
-    if (emitted.has(o.messageId)) continue;
-    emitted.add(o.messageId);
-    rows.push({ kind: 'group', key: o.messageId, prompt: o.prompt, count: group.length });
-    const ordered = [...group].sort((a, b) => a[0].snippet.createdAt - b[0].snippet.createdAt);
-    for (const member of ordered) {
-      for (const node of member) rows.push({ kind: 'snippet', node: { ...node, depth: node.depth + 1 }, groupKey: o.messageId });
+    if (opts?.excludeMessageId && msg.id === opts.excludeMessageId) {
+      continue;
     }
+    const messageVersion =
+      msg.versions && msg.versions.length > 1
+        ? (msg.activeVersionIndex ?? msg.versions.length - 1) + 1
+        : undefined;
+    const blocks = extractFencedCodeBlocks(msg.content);
+    blocks.forEach((block, blockIndex) => {
+      entries.push({
+        messageId: msg.id,
+        messageVersion,
+        blockIndex,
+        prompt: lastUserPrompt,
+        model: msg.model,
+        createdAt: msg.createdAt,
+        block,
+      });
+    });
   }
-  return rows;
+
+  return entries;
 }
+
+/**
+ * Finds the live parent tree node representing a chat session's saved snippet group.
+ */
+export function findSessionCollectionRoot(
+  sessionId: string,
+  snippets: CodeSnippet[]
+): CodeSnippet | undefined {
+  return snippets.find(
+    (s) => !s.parentId && s.sourceSessionId === sessionId && s.tags.includes(CHAT_GROUP_TAG)
+  );
+}
+
+/**
+ * Finds the live snippet (if any) corresponding to a specific chat code block:
+ * matches either provenance (`sourceSessionId`, `sourceMessageId`, `sourceBlockIndex`,
+ * `sourceVersion`) or a live snippet referenced by `msg.savedSnippets` with identical code.
+ */
+export function findSavedSnippetForChatBlock(
+  entry: ChatCodeBlockEntry,
+  session: ChatSession,
+  snippets: CodeSnippet[]
+): CodeSnippet | undefined {
+  const byProvenance = snippets.find(
+    (s) =>
+      s.sourceSessionId === session.id &&
+      s.sourceMessageId === entry.messageId &&
+      s.sourceBlockIndex === entry.blockIndex &&
+      (s.sourceVersion ?? 1) === (entry.messageVersion ?? 1)
+  );
+  if (byProvenance) return byProvenance;
+
+  const msg = session.messages.find((m) => m.id === entry.messageId);
+  if (msg?.savedSnippets?.length) {
+    const liveIds = new Set(msg.savedSnippets.map((r) => r.id));
+    return snippets.find(
+      (s) =>
+        liveIds.has(s.id) &&
+        s.code === entry.block.code &&
+        (!entry.block.rawLanguage || s.language === entry.block.language)
+    );
+  }
+  return undefined;
+}
+
+/**
+ * Returns true if the given chat code block already corresponds to a live snippet.
+ */
+export function isChatBlockAlreadySaved(
+  entry: ChatCodeBlockEntry,
+  session: ChatSession,
+  snippets: CodeSnippet[]
+): boolean {
+  return Boolean(findSavedSnippetForChatBlock(entry, session, snippets));
+}
+
+export interface MessageSnippetStats {
+  total: number;
+  saved: number;
+  unsaved: number;
+  entries: ChatCodeBlockEntry[];
+  savedByIndex: Record<number, CodeSnippet | undefined>;
+  existingRoot?: CodeSnippet;
+}
+
+export function getMessageSnippetStats(
+  session: ChatSession,
+  messageId: string,
+  snippets: CodeSnippet[]
+): MessageSnippetStats {
+  const entries = extractSessionCodeBlocks(session).filter((e) => e.messageId === messageId);
+  const savedByIndex: Record<number, CodeSnippet | undefined> = {};
+  let saved = 0;
+  for (const entry of entries) {
+    const found = findSavedSnippetForChatBlock(entry, session, snippets);
+    savedByIndex[entry.blockIndex] = found;
+    if (found) saved += 1;
+  }
+  return {
+    total: entries.length,
+    saved,
+    unsaved: entries.length - saved,
+    entries,
+    savedByIndex,
+    existingRoot: findSessionCollectionRoot(session.id, snippets),
+  };
+}
+
+export interface SessionSnippetGroupStats {
+  total: number;
+  unsaved: number;
+  alreadySaved: number;
+  entries: ChatCodeBlockEntry[];
+  unsavedEntries: ChatCodeBlockEntry[];
+  existingRoot?: CodeSnippet;
+}
+
+export function getSessionSnippetStats(
+  session: ChatSession,
+  snippets: CodeSnippet[],
+  opts?: { excludeMessageId?: string }
+): SessionSnippetGroupStats {
+  const entries = extractSessionCodeBlocks(session, opts);
+  const unsavedEntries = entries.filter((e) => !isChatBlockAlreadySaved(e, session, snippets));
+  return {
+    total: entries.length,
+    unsaved: unsavedEntries.length,
+    alreadySaved: entries.length - unsavedEntries.length,
+    entries,
+    unsavedEntries,
+    existingRoot: findSessionCollectionRoot(session.id, snippets),
+  };
+}
+
+export interface CreateSessionSnippetGroupInput {
+  session: ChatSession;
+  existingSnippets: CodeSnippet[];
+  targetProjectId: string;
+  model?: string;
+  excludeMessageId?: string;
+  /** Optional: restrict saving to a single assistant message in the session. */
+  onlyMessageId?: string;
+  /** Optional (used with `onlyMessageId`): restrict saving to one 0-based fenced block index. */
+  onlyBlockIndex?: number;
+  now?: number;
+  makeId?: () => string;
+}
+
+export interface CreateSessionSnippetGroupResult {
+  root: CodeSnippet | null;
+  rootCreated: boolean;
+  created: CodeSnippet[];
+  alreadySavedCount: number;
+  totalCount: number;
+  savedRefsByMessageId: Record<string, SavedSnippetRef[]>;
+}
+
+/**
+ * Groups unsaved code blocks from a chat session (or a single message / single block)
+ * as child snippets under one shared parent node so they appear together in the
+ * Snippets expandable tree without duplicates.
+ */
+export function createSessionSnippetGroup({
+  session,
+  existingSnippets,
+  targetProjectId,
+  model,
+  excludeMessageId,
+  onlyMessageId,
+  onlyBlockIndex,
+  now = Date.now(),
+  makeId = () => `snip-${crypto.randomUUID()}`,
+}: CreateSessionSnippetGroupInput): CreateSessionSnippetGroupResult {
+  const stats = getSessionSnippetStats(session, existingSnippets, { excludeMessageId });
+  const scopedEntries = stats.entries.filter((e) => {
+    if (onlyMessageId && e.messageId !== onlyMessageId) return false;
+    if (onlyBlockIndex !== undefined && e.blockIndex !== onlyBlockIndex) return false;
+    return true;
+  });
+  const scopedUnsaved = scopedEntries.filter(
+    (e) => !isChatBlockAlreadySaved(e, session, existingSnippets)
+  );
+  const scopedAlreadySaved = scopedEntries.length - scopedUnsaved.length;
+
+  if (scopedUnsaved.length === 0) {
+    return {
+      root: stats.existingRoot ?? null,
+      rootCreated: false,
+      created: [],
+      alreadySavedCount: scopedAlreadySaved,
+      totalCount: scopedEntries.length,
+      savedRefsByMessageId: {},
+    };
+  }
+
+  const rootTitle = session.title.trim() || 'Gemma AI Chat';
+  const rootCreated = !stats.existingRoot;
+  const root: CodeSnippet = stats.existingRoot
+    ? { ...stats.existingRoot, updatedAt: now }
+    : {
+        id: makeId(),
+        projectId: targetProjectId,
+        sourceSessionId: session.id,
+        version: 1,
+        title: rootTitle,
+        language: 'markdown',
+        code: [
+          `# ${rootTitle}`,
+          '',
+          `Saved code snippets extracted from Gemma AI chat session "${rootTitle}".`,
+          '',
+          ...stats.entries.map((e, idx) => {
+            const lineCount = e.block.code.split('\n').length;
+            const firstLine =
+              e.block.code
+                .split('\n')
+                .find((l) => l.trim().length > 0)
+                ?.trim()
+                .slice(0, 60) || 'Snippet';
+            return `${idx + 1}. \`${e.block.language}\` (${lineCount} lines) — ${firstLine}`;
+          }),
+        ].join('\n'),
+        notes: [
+          `Parent group node for Gemma AI chat "${rootTitle}".`,
+          `Session ID: ${session.id}`,
+          `Captured: ${new Date(now).toISOString()}`,
+        ].join('\n'),
+        tags: ['gemma', CHAT_GROUP_TAG],
+        favorite: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+  const created: CodeSnippet[] = [];
+  const savedRefsByMessageId: Record<string, SavedSnippetRef[]> = {};
+  const totalInSession = stats.entries.length;
+  const posByEntry = new Map<ChatCodeBlockEntry, number>();
+  stats.entries.forEach((e, idx) => posByEntry.set(e, idx + 1));
+
+  scopedUnsaved.forEach((entry, i) => {
+    const seqNum = posByEntry.get(entry) ?? i + 1;
+    const firstLine =
+      entry.block.code
+        .split('\n')
+        .find((l) => l.trim().length > 0)
+        ?.trim()
+        .slice(0, 48) || 'Snippet';
+    const promptSummary = entry.prompt.trim().replace(/\s+/g, ' ').slice(0, 220);
+    const versionTag = entry.messageVersion ? ` (v${entry.messageVersion})` : '';
+    const title = `${seqNum}/${totalInSession} · ${entry.block.language.toUpperCase()}${versionTag} · ${firstLine}`;
+    const resolvedModel = entry.model || model;
+    const noteLines = [
+      `Saved from Gemma AI chat "${root.title}"${versionTag} (snippet ${seqNum} of ${totalInSession})`,
+      resolvedModel ? `Model: ${resolvedModel}` : '',
+      `Captured: ${new Date(now).toISOString()}`,
+      promptSummary ? `Prompt: ${promptSummary}` : '',
+    ].filter(Boolean);
+
+    const child: CodeSnippet = {
+      id: makeId(),
+      projectId: root.projectId,
+      parentId: root.id,
+      derivedAction: 'chat',
+      sourceSessionId: session.id,
+      sourceMessageId: entry.messageId,
+      ...(entry.messageVersion !== undefined ? { sourceVersion: entry.messageVersion } : {}),
+      sourceBlockIndex: entry.blockIndex,
+      version: (root.version ?? 1) + 1,
+      title,
+      language: entry.block.language,
+      code: entry.block.code,
+      notes: noteLines.join('\n'),
+      tags: ['gemma', 'gemma-ai'],
+      favorite: false,
+      createdAt: now + 1 + i,
+      updatedAt: now + 1 + i,
+    };
+    created.push(child);
+
+    const ref: SavedSnippetRef = {
+      id: child.id,
+      title: child.title,
+      parentId: root.id,
+      parentTitle: root.title,
+    };
+    if (savedRefsByMessageId[entry.messageId]) {
+      savedRefsByMessageId[entry.messageId].push(ref);
+    } else {
+      savedRefsByMessageId[entry.messageId] = [ref];
+    }
+  });
+
+  return {
+    root,
+    rootCreated,
+    created,
+    alreadySavedCount: scopedAlreadySaved,
+    totalCount: scopedEntries.length,
+    savedRefsByMessageId,
+  };
+}
+

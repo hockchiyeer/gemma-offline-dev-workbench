@@ -5,6 +5,7 @@ import {
   Cpu,
   Database,
   FolderKanban,
+  Loader2,
   Lock,
   Moon,
   Plus,
@@ -14,10 +15,6 @@ import {
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { DocsView } from './components/DocsView';
 import { GemmaAssistantPane } from './components/GemmaAssistantPane';
-import { KeepAlive } from './components/KeepAlive';
-import { NavActivityDot } from './components/NavActivityDot';
-import { useBackgroundActivity } from './lib/useBackgroundActivity';
-import { useUnloadGuard } from './lib/useUnloadGuard';
 import { LocalGemmaSetupModal } from './components/LocalGemmaSetupModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RuntimeStatusBar } from './components/RuntimeStatusBar';
@@ -56,11 +53,12 @@ import {
 } from './lib/gemmaClient';
 import { createSaveQueue } from './lib/saveQueue';
 import { nextDefaultSessionTitle } from './lib/sessionNaming';
+import { mergeSavedSnippetsOnActiveVersion } from './lib/chatVersions';
+import { useUnloadGuard } from './lib/useUnloadGuard';
 import {
-  buildSavedCodeIndex,
   createChildSnippets,
+  createSessionSnippetGroup,
   extractFencedCodeBlocks,
-  DIRECT_SAVE_NOTE_PREFIX,
 } from './lib/snippetLineage';
 import { hashText } from './lib/editEngine';
 import type {
@@ -71,7 +69,6 @@ import type {
   LocalRuntimeConfig,
   Project,
   SavedSnippetRef,
-  SnippetOrigin,
   SnippetActionKind,
   SupportedLanguage,
   VaultBackupBundle,
@@ -92,14 +89,6 @@ function AppShell() {
   const [workspace, setWorkspace] = useState<DecryptedWorkspaceData | null>(null);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('assistant');
-  // Gemma keeps answering while another page is open; this drives the badge on its tab and a
-  // reload/close confirmation (a reload is the one thing that still stops an answer).
-  const gemmaActivity = useBackgroundActivity(activeTab === 'assistant');
-  useUnloadGuard(gemmaActivity.busy);
-  const gemmaBadge = (id: string) =>
-    id === 'assistant' && activeTab !== 'assistant' && (gemmaActivity.busy || gemmaActivity.ready) ? (
-      <NavActivityDot state={gemmaActivity.busy ? 'working' : 'ready'} />
-    ) : null;
   const [activeProjectId, setActiveProjectId] = useState<string>('all');
   const [activeSessionId, setActiveSessionId] = useState<string>('');
   const [selectedSnippetId, setSelectedSnippetId] = useState<string | null>(null);
@@ -119,6 +108,15 @@ function AppShell() {
   const [probing, setProbing] = useState(false);
   const [webgpu, setWebgpu] = useState<WebGPUStatus>({ supported: false });
   const [runtimeModalOpen, setRuntimeModalOpen] = useState(false);
+  const [generatingStatus, setGeneratingStatus] = useState<{
+    active: true;
+    label: string;
+    waitSeconds: number;
+    sessionId: string | null;
+  } | null>(null);
+  const [jumpToLiveNonce, setJumpToLiveNonce] = useState(0);
+  // A reload or close is the one thing that still stops a running answer, so ask for confirmation.
+  useUnloadGuard(generatingStatus !== null);
   const [toast, setToast] = useState<string | null>(null);
 
   const lastActivityRef = useRef<number>(Date.now());
@@ -364,16 +362,9 @@ function AppShell() {
     code: string,
     language: SupportedLanguage,
     parentSnippetId?: string,
-    actionKind?: SnippetActionKind,
-    origin?: SnippetOrigin
+    actionKind?: SnippetActionKind
   ) => {
     const current = workspaceRef.current;
-    // The same code is never saved twice (a double click, or a reply already auto-saved as child snippets).
-    const existing = buildSavedCodeIndex(current?.snippets ?? [])(code);
-    if (existing) {
-      showToast(`Already saved as "${existing.title}"`);
-      return;
-    }
     const parent = parentSnippetId
       ? current?.snippets.find((s) => s.id === parentSnippetId)
       : undefined;
@@ -412,11 +403,10 @@ function AppShell() {
       id: `snip-${crypto.randomUUID()}`,
       projectId: targetProject,
       version: 1,
-      ...(origin ? { origin } : {}),
       title: `${language.toUpperCase()} · ${firstLine}`,
       language,
       code,
-      notes: `${DIRECT_SAVE_NOTE_PREFIX}.`,
+      notes: 'Saved directly from GemmaVault workspace.',
       tags: ['gemma'],
       favorite: false,
       createdAt: now,
@@ -481,6 +471,102 @@ function AppShell() {
       }));
     },
     []
+  );
+
+  const handleSaveAllChatSnippets = useCallback(
+    async (
+      session: ChatSession,
+      opts?: { excludeMessageId?: string; messageId?: string; blockIndex?: number }
+    ): Promise<{ root: CodeSnippet | null; created: CodeSnippet[]; alreadySavedCount: number }> => {
+      const current = workspaceRef.current;
+      if (!current) return { root: null, created: [], alreadySavedCount: 0 };
+
+      const targetProject =
+        activeProjectId !== 'all'
+          ? activeProjectId
+          : session.projectId || current.projects[0]?.id || 'proj-core';
+
+      const result = createSessionSnippetGroup({
+        session,
+        existingSnippets: current.snippets,
+        targetProjectId: targetProject,
+        model: current.runtimeConfig.selectedModel,
+        excludeMessageId: opts?.excludeMessageId,
+        onlyMessageId: opts?.messageId,
+        onlyBlockIndex: opts?.blockIndex,
+      });
+
+      if (!result.root || result.created.length === 0) {
+        if (result.alreadySavedCount > 0) {
+          showToastRef.current(
+            result.alreadySavedCount === 1
+              ? 'This chat snippet is already saved in Snippets'
+              : `All ${result.alreadySavedCount} snippets from this message are already saved`
+          );
+        }
+        return {
+          root: result.root,
+          created: [],
+          alreadySavedCount: result.alreadySavedCount,
+        };
+      }
+
+      const rootNode = result.root;
+      const updatedSession: ChatSession = {
+        ...session,
+        messages: session.messages.map((m) => {
+          const addedRefs = result.savedRefsByMessageId[m.id];
+          if (!addedRefs || addedRefs.length === 0) return m;
+          return mergeSavedSnippetsOnActiveVersion(m, addedRefs);
+        }),
+        updatedAt: Date.now(),
+      };
+
+      setWorkspace((prev) => {
+        if (!prev) return prev;
+        const nextSnippets = result.rootCreated
+          ? [rootNode, ...prev.snippets, ...result.created]
+          : [
+              ...prev.snippets.map((s) => (s.id === rootNode.id ? rootNode : s)),
+              ...result.created,
+            ];
+        const nextSessions = prev.sessions.map((s) =>
+          s.id === updatedSession.id ? updatedSession : s
+        );
+        return { ...prev, snippets: nextSnippets, sessions: nextSessions };
+      });
+
+      await saveQueueRef.current.now(`snip:${rootNode.id}`, () =>
+        saveSnippet(rootNode, cryptoKeyRef.current)
+      );
+      await Promise.all(
+        result.created.map((child) =>
+          saveQueueRef.current.now(`snip:${child.id}`, () =>
+            saveSnippet(child, cryptoKeyRef.current)
+          )
+        )
+      );
+      await saveQueueRef.current.now(`chat:${updatedSession.id}`, () =>
+        saveChatSession(updatedSession, cryptoKeyRef.current)
+      );
+
+      const skippedSuffix =
+        result.alreadySavedCount > 0
+          ? ` (${result.alreadySavedCount} already saved)`
+          : '';
+      showToastRef.current(
+        result.created.length === 1
+          ? `Saved 1 snippet under "${rootNode.title}"${skippedSuffix}`
+          : `Saved ${result.created.length} snippets under "${rootNode.title}"${skippedSuffix}`
+      );
+
+      return {
+        root: rootNode,
+        created: result.created,
+        alreadySavedCount: result.alreadySavedCount,
+      };
+    },
+    [activeProjectId]
   );
 
   /**
@@ -874,10 +960,7 @@ function AppShell() {
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
-                <span className="inline-flex items-center gap-1.5">
-                  {item.label}
-                  {gemmaBadge(item.id)}
-                </span>
+                {item.label}
                 {active && (
                   <span className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-teal-600 dark:bg-teal-400" />
                 )}
@@ -957,6 +1040,43 @@ function AppShell() {
         onRecheck={() => void runtimeStatus.recheck()}
         onOpenSettings={() => setRuntimeModalOpen(true)}
       />
+
+      {generatingStatus && activeTab !== 'assistant' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="shrink-0 border-b border-teal-500/30 bg-teal-50/90 px-3 py-1.5 text-xs text-teal-900 sm:px-6 dark:border-teal-500/30 dark:bg-teal-950/40 dark:text-teal-100"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              <span className="truncate">{generatingStatus.label}</span>
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-teal-700 dark:text-teal-300">
+                {generatingStatus.waitSeconds}s
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (generatingStatus.sessionId) setActiveSessionId(generatingStatus.sessionId);
+                setActiveTab('assistant');
+                setJumpToLiveNonce((n) => n + 1);
+              }}
+              className="shrink-0 cursor-pointer rounded-md border border-teal-600/40 bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-teal-800 hover:bg-white dark:border-teal-500/40 dark:bg-slate-900/80 dark:text-teal-200 dark:hover:bg-slate-900"
+            >
+              View live response
+            </button>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Background response generation in progress"
+            aria-valuetext={`${generatingStatus.label} ${generatingStatus.waitSeconds}s`}
+            className="mt-1 h-1 w-full overflow-hidden rounded-full bg-teal-200/80 dark:bg-teal-900/60"
+          >
+            <div className="gemma-progress-bar h-full w-1/3 rounded-full bg-teal-600 dark:bg-teal-400" />
+          </div>
+        </div>
+      )}
 
       {/* Main Responsive Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden pb-14 md:pb-0">
@@ -1072,8 +1192,7 @@ function AppShell() {
           )}
 
           <div className="min-h-0 flex-1 overflow-hidden">
-            {/* Kept mounted (hidden) on other tabs: unmounting would abort a streaming answer and lose the draft. */}
-            <KeepAlive active={activeTab === 'assistant'}>
+            <div className={activeTab === 'assistant' ? 'h-full' : 'hidden'}>
               <GemmaAssistantPane
                 sessions={workspace.sessions}
                 activeSessionId={activeSessionId}
@@ -1090,19 +1209,20 @@ function AppShell() {
                 onOpenRuntimeModal={() => setRuntimeModalOpen(true)}
                 onSaveSnippetFromCode={handleSaveSnippetFromCode}
                 onSaveGeneratedSnippets={handleSaveGeneratedSnippets}
+                onSaveAllChatSnippets={handleSaveAllChatSnippets}
                 onApplyEditToSnippet={handleApplyEditToSnippet}
                 onSaveEditAsVersion={handleSaveEditAsVersion}
                 onOpenSnippet={handleOpenSnippet}
                 queuedPrompt={queuedPrompt}
                 onClearQueuedPrompt={() => setQueuedPrompt(null)}
-                onActivityChange={gemmaActivity.report}
+                onGeneratingChange={setGeneratingStatus}
+                jumpToLiveNonce={jumpToLiveNonce}
               />
-            </KeepAlive>
+            </div>
 
             {activeTab === 'snippets' && (
               <SnippetsView
                 snippets={workspace.snippets}
-                sessions={workspace.sessions}
                 projects={workspace.projects}
                 activeProjectId={activeProjectId}
                 selectedSnippetId={selectedSnippetId}
@@ -1169,10 +1289,7 @@ function AppShell() {
                   : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
-              <span className="relative">
-                <Icon className="h-5 w-5" />
-                <span className="absolute -right-1.5 -top-1">{gemmaBadge(item.id)}</span>
-              </span>
+              <Icon className="h-5 w-5" />
               <span>{item.label}</span>
             </button>
           );
