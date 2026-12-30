@@ -378,6 +378,11 @@ function isAbortError(err: unknown): boolean {
   return Boolean(err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError');
 }
 
+/** Tell the model which tag it is running as, so it does not guess (or copy an earlier model). */
+export function withModelName(systemPrompt: string, model: string): string {
+  return `${systemPrompt}\n\nThe model you are running as is "${model}". If asked which model you are, give that name, even if earlier messages say otherwise.`;
+}
+
 export async function streamLocalGemmaChat({
   config,
   messages,

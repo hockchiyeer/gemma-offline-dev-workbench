@@ -151,7 +151,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
               id="runtime-modal-title"
               className="text-lg font-semibold text-slate-900 dark:text-white"
             >
-              Local Google Gemma Runtime
+              Local Model Runtime
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               Loopback-only execution · Zero cloud keys · Zero paid API calls
@@ -224,7 +224,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
                 htmlFor="runtime-model"
                 className="block text-xs font-medium text-slate-700 dark:text-slate-300"
               >
-                Active Gemma Model Tag
+                Active Model Tag
               </label>
               {availableModels.length > 0 ? (
                 <select
@@ -557,7 +557,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-2 text-sm font-medium text-white hover:bg-teal-500 disabled:opacity-60"
             >
               <RefreshCw className={`h-4 w-4 ${probing ? 'animate-spin' : ''}`} />
-              {probing ? 'Scanning Localhost...' : 'Save & Scan Local Gemma'}
+              {probing ? 'Scanning Localhost...' : 'Save & Scan Local Models'}
             </button>
           </div>
         </form>

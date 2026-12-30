@@ -928,7 +928,7 @@ function AppShell() {
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'assistant', label: 'Gemma AI', icon: Cpu },
+    { id: 'assistant', label: 'Local AI', icon: Cpu },
     { id: 'snippets', label: 'Snippets', icon: Code2 },
     { id: 'docs', label: 'Docs', icon: BookOpen },
     { id: 'database', label: 'Vault DB', icon: Database },
@@ -1128,7 +1128,7 @@ function AppShell() {
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             <div>
               <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Installed Local Gemma
+                Active Local Model
               </div>
               <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
                 <div className="truncate font-mono text-xs font-medium text-slate-900 dark:text-slate-100">

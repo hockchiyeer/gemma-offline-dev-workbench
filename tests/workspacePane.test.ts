@@ -1,3 +1,4 @@
+import { withModelName } from '../src/lib/gemmaClient.ts';
 import { closeDom, domWindow, pressKey, textOf, typeInto } from './support/domEnv.ts';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -266,7 +267,7 @@ test('open a folder, @-mention a file, ask a question: the model receives the fi
 
     const call = chatCalls[0];
     assert.equal(call.messages[0].role, 'system');
-    assert.equal(call.messages[0].content, SYSTEM_PROMPT, 'the system prompt is untouched (keeps the runtime cache warm)');
+    assert.equal(call.messages[0].content, withModelName(SYSTEM_PROMPT, 'gemma4:e4b'), 'the system prompt is untouched (keeps the runtime cache warm)');
     const user = call.messages[call.messages.length - 1];
     assert.equal(user.role, 'user');
     assert.ok(user.content.endsWith('--- REQUEST ---\nExplain how failed payments are retried'));

@@ -62,7 +62,7 @@ export const DEFAULT_RUNTIME_CONFIG: LocalRuntimeConfig = {
   keepAliveMinutes: 30,
   autoCompact: true,
   systemPrompt:
-    'You are an expert software engineer running locally on Google Gemma. Provide concise, accurate, production-ready code and architectural guidance. Always specify the language on fenced code blocks.',
+    'You are an expert software engineer running locally as an offline coding assistant. Provide concise, accurate, production-ready code and architectural guidance. Always specify the language on fenced code blocks.',
 };
 
 const DEFAULT_SECURITY_META: VaultSecurityMeta = {
@@ -109,7 +109,8 @@ export function sanitizeRuntimeConfig(raw?: Partial<LocalRuntimeConfig> | null):
       : undefined;
   const systemPrompt =
     typeof raw?.systemPrompt === 'string' && raw.systemPrompt.trim()
-      ? raw.systemPrompt
+      ? // Saved configs may hold the old default, which told every model it was Gemma.
+        raw.systemPrompt.replace('running locally on Google Gemma.', 'running locally as an offline coding assistant.')
       : DEFAULT_RUNTIME_CONFIG.systemPrompt;
 
   return {

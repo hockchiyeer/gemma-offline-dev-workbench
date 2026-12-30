@@ -25,7 +25,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
+import { withModelName,
   thinkingHeadroom,
   buildGemmaMessages,
   streamLocalGemmaChat,
@@ -864,7 +864,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
     if (!activeSession) return null;
     const draftMessage: ChatMessage = { id: 'draft', role: 'user', content: deferredInput, createdAt: 0 };
     return buildGemmaMessages(
-      runtimeConfig.systemPrompt,
+      withModelName(runtimeConfig.systemPrompt, runtimeConfig.selectedModel),
       [...activeSession.messages, draftMessage],
       editMode ? [EDIT_INSTRUCTION_BLOCK, ...resolveContextBlocks(attachments)] : resolveContextBlocks(attachments),
       promptBudget,
@@ -1209,7 +1209,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
       }
 
       const built = buildGemmaMessages(
-        runtimeConfig.systemPrompt,
+        withModelName(runtimeConfig.systemPrompt, runtimeConfig.selectedModel),
         historyWithUser,
         assembleContextBlocks({
           edit: isEditTurn ? EDIT_INSTRUCTION_BLOCK : null,
@@ -1524,7 +1524,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
             });
 
       const built = buildGemmaMessages(
-        runtimeConfig.systemPrompt,
+        withModelName(runtimeConfig.systemPrompt, runtimeConfig.selectedModel),
         historyUpToUser,
         contextBlocks,
         promptBudget,
@@ -1864,7 +1864,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                      Connect Your Local Google Gemma Model
+                      Connect Your Local Model
                     </h3>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                       Run free open-weight Gemma 4, Gemma 3n, Gemma 3, or CodeGemma completely offline via Ollama (<code className="font-mono">127.0.0.1:11434</code>) or llama.cpp / LM Studio (<code className="font-mono">127.0.0.1:1234</code>).
@@ -2846,7 +2846,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                     handleSend();
                   }
                 }}
-                placeholder="Ask your local Gemma model to write, debug, refactor, explain, expand, and test code... (type @ to attach files, symbols, git changes, snippets or docs)"
+                placeholder="Ask your local model to write, debug, refactor, explain, expand, and test code... (type @ to attach files, symbols, git changes, snippets or docs)"
                 className="max-h-40 min-h-[44px] w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>

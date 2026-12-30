@@ -271,3 +271,8 @@ test('ranks Qwen, DeepSeek and Mistral, and never auto-selects cloud or embeddin
   const blocked = ['qwen3.5:cloud', 'qwen3-embedding:0.6b', 'deepseek-v3.1:671b-cloud'].map((n) => classifyAndRankModel(n));
   assert.equal(pickRecommendedModel(blocked), null);
 });
+
+test('the model is told its real tag', async () => {
+  const { withModelName } = await import('../src/lib/gemmaClient.ts');
+  assert.match(withModelName('Base.', 'ministral-3:3b'), /^Base\.[\s\S]*"ministral-3:3b"/);
+});
