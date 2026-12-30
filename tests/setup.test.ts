@@ -86,7 +86,7 @@ test('fresh Windows machine: install → configure PATH → start service → pu
   const { deps, calls } = fakeDeps();
   const final = await createSetupManager(deps).runToCompletion();
   assert.equal(final.phase, 'done');
-  assert.deepEqual(calls, ['install', 'path:C:\\ollama.exe', 'serve', 'pull:gemma4:e4b']);
+  assert.deepEqual(calls, ['install', 'path:C:\\ollama.exe', 'serve', 'pull:gemma4:e4b', 'pull:qwen3.5:4b', 'pull:ministral-3:3b', 'pull:deepseek-r1:1.5b']);
 });
 
 test('already installed and running: ensures PATH, pulls missing model, skips pull if present', async () => {

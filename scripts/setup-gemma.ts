@@ -1,8 +1,10 @@
-import { createSetupManager, isAllowedGemmaTag } from '../server/ollamaSetup.ts';
+import os from 'node:os';
+import { createSetupManager, isAllowedGemmaTag, recommendModelSet } from '../server/ollamaSetup.ts';
 
 /**
  * npm run setup:gemma [-- --model gemma4:e2b] [-- --check]
- * Installs Ollama if missing (Windows), starts it, and downloads a Google Gemma model.
+ * Installs Ollama if missing (Windows), starts it, and downloads Gemma, Qwen, Mistral and DeepSeek
+ * models (or only --model). --soft never fails the caller (used by `npm run dev`).
  */
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -24,12 +26,15 @@ console.log(
 
 if (args.includes('--check')) process.exit(system.ollamaRunning && system.installedModels.length ? 0 : 1);
 
-const model = flag('--model') ?? system.recommendedModel;
-if (!isAllowedGemmaTag(model)) {
-  console.error(`"${model}" is not a supported local model tag (expected e.g. gemma4:e4b or qwen3.5:4b).`);
-  process.exit(2);
+const soft = args.includes('--soft');
+const model = flag('--model');
+const targets = model ? [model] : recommendModelSet(os.totalmem());
+const invalid = targets.filter((t) => !isAllowedGemmaTag(t));
+if (invalid.length) {
+  console.error(`Not a supported local model tag: ${invalid.join(', ')} (expected e.g. gemma4:e4b or qwen3.5:4b).`);
+  process.exit(soft ? 0 : 2);
 }
-console.log(`Target model: ${model}${flag('--model') ? '' : ' (recommended for this machine)'}`);
+console.log(`Target models: ${targets.join(', ')}`);
 
 let last = '';
 const timer = setInterval(() => {
@@ -54,5 +59,5 @@ if (final.phase === 'done') {
 } else {
   console.error(`\n✖ ${final.error ?? final.message}`);
   if (final.manualHint) console.error(final.manualHint);
-  process.exit(1);
+  process.exit(soft ? 0 : 1);
 }

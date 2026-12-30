@@ -97,6 +97,19 @@ These run through the same Ollama install. Gemma is still the default; pick anot
 
 Notes: update Ollama first, since newer models need a recent version. Set **Reasoning (Ollama)** to off for faster answers where the model allows it. If several models are installed, auto-selection favours the larger and newer one, which may be the slowest, so choose manually.
 
+## First-time setup installs four model families
+
+`setup-and-start.bat` (Windows), `sh setup-and-start.sh` (macOS/Linux), `npm run setup:gemma`, `npm run dev` and the in-app auto-setup download any of these that are missing:
+
+| Model | Download (approx.) |
+| --- | --- |
+| Gemma (`gemma4:e4b`, or `e2b` under 7 GB RAM) | largest of the set |
+| Qwen (`qwen3.5:4b`, or `2b` under 7 GB RAM) | 3.3 GB (2.7 GB) |
+| Mistral (`ministral-3:3b`) | 3 GB |
+| DeepSeek (`deepseek-r1:1.5b`) | 1.1 GB |
+
+To choose your own list, set `GEMMAVAULT_MODELS` before setup, for example `set GEMMAVAULT_MODELS=gemma4:e4b,qwen3.5:4b` in Windows Command Prompt. `--model <tag>` installs only that one. `npm start` never downloads. This section replaces the single-model behaviour described below.
+
 ## What `setup:gemma` does (and does not) download
 
 `npm run setup:gemma` (also run by `setup-and-start.bat`, and by **Runtime settings → Auto-setup Gemma** in the app) checks before it acts, in this order:

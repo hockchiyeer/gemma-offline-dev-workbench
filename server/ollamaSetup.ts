@@ -33,6 +33,17 @@ export function recommendModel(totalMemBytes: number): string {
   return gib < 7 ? 'gemma4:e2b' : 'gemma4:e4b';
 }
 
+/**
+ * Models installed by first-time setup: Gemma (primary) plus small CPU-friendly Qwen, Mistral and
+ * DeepSeek builds. GEMMAVAULT_MODELS="tag,tag" overrides the list; the first tag is the primary.
+ */
+export function recommendModelSet(totalMemBytes: number, override = process.env.GEMMAVAULT_MODELS): string[] {
+  const custom = (override || '').split(',').map((t) => t.trim()).filter(Boolean);
+  if (custom.length) return custom;
+  const qwen = totalMemBytes / 2 ** 30 < 7 ? 'qwen3.5:2b' : 'qwen3.5:4b';
+  return [recommendModel(totalMemBytes), qwen, 'ministral-3:3b', 'deepseek-r1:1.5b'];
+}
+
 export type SetupPhase =
   | 'idle'
   | 'checking'
@@ -542,7 +553,7 @@ export function createSetupManager(deps: SetupDeps = defaultDeps) {
     return false;
   }
 
-  async function run(model: string, signal: AbortSignal) {
+  async function run(targets: string[], signal: AbortSignal) {
     set({ phase: 'checking', message: 'Checking for Ollama…', percent: null });
     let bin = deps.findBinary();
     let models = await deps.listModels();
@@ -581,23 +592,29 @@ export function createSetupManager(deps: SetupDeps = defaultDeps) {
       models = (await deps.listModels()) || [];
     }
 
-    if (models.includes(model)) {
-      note(`${model} is already installed.`);
-    } else {
-      set({
-        phase: 'pulling-model',
-        message: `Downloading ${model} (one-time, then fully offline)…`,
-        percent: 0,
-      });
-      await deps.pull(
-        model,
-        (status, pct) => set({ message: `${model}: ${status}`, percent: pct }),
-        signal
-      );
+    const failed: string[] = [];
+    for (const [index, model] of targets.entries()) {
+      if (models.includes(model)) {
+        note(`${model} is already installed.`);
+        continue;
+      }
+      const label = `${model} (${index + 1}/${targets.length})`;
+      set({ phase: 'pulling-model', model, message: `Downloading ${label}, one-time…`, percent: 0 });
+      try {
+        await deps.pull(model, (status, pct) => set({ message: `${label}: ${status}`, percent: pct }), signal);
+      } catch (err) {
+        // The primary model must succeed; an extra model failing should not block the rest.
+        if (index === 0 || signal.aborted) throw err;
+        failed.push(model);
+        note(`Could not download ${model}: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
+    const ready = targets.filter((t) => !failed.includes(t)).join(', ');
     set({
       phase: 'done',
-      message: `${model} is ready. GemmaVault now runs fully offline.`,
+      message:
+        `${ready} ready. GemmaVault now runs fully offline.` +
+        (failed.length ? ` Not downloaded: ${failed.join(', ')} (run setup again to retry).` : ''),
       percent: 100,
     });
   }
@@ -624,8 +641,9 @@ export function createSetupManager(deps: SetupDeps = defaultDeps) {
     /** Starts setup in the background; resolves once the job is registered. */
     start(model?: string): SetupState {
       if (state.running) throw new Error('Setup is already running.');
-      const tag = model ?? recommendModel(deps.totalMem());
-      if (!isAllowedGemmaTag(tag)) throw new Error('Only local Gemma, Qwen, DeepSeek or Mistral model tags can be installed.');
+      const targets = model ? [model] : recommendModelSet(deps.totalMem());
+      const tag = targets[0];
+      if (!targets.every(isAllowedGemmaTag)) throw new Error('Only local Gemma, Qwen, DeepSeek or Mistral model tags can be installed.');
       controller = new AbortController();
       const { signal } = controller;
       state = {
@@ -636,7 +654,7 @@ export function createSetupManager(deps: SetupDeps = defaultDeps) {
         running: true,
         log: [],
       };
-      void run(tag, signal)
+      void run(targets, signal)
         .catch((err: unknown) => {
           const message = err instanceof Error ? err.message : String(err);
           set({ phase: 'error', message, error: message, percent: null });

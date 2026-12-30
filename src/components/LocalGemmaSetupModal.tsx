@@ -70,7 +70,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
   const handleAutoSetup = async () => {
     setSetupError(null);
     try {
-      await startGemmaSetup(setup?.system.recommendedModel);
+      await startGemmaSetup();
       setSetup(await fetchSetupStatus());
     } catch (err) {
       setSetupError(err instanceof Error ? err.message : 'Auto-setup failed to start.');
@@ -437,12 +437,12 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
 
           {setup && (
             <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 text-xs dark:border-teal-900/60 dark:bg-teal-950/20">
-              <div className="font-medium text-slate-900 dark:text-white">Automatic Gemma setup</div>
+              <div className="font-medium text-slate-900 dark:text-white">Automatic model setup</div>
               <p className="mt-1 leading-relaxed text-slate-600 dark:text-slate-400">
                 {setup.system.ollamaRunning &&
                 setup.system.installedModels.some((m) => /gemma|qwen|deepseek|mistral/i.test(m))
                   ? 'Ollama and a local model are installed. Everything runs offline.'
-                  : `Connects once to Ollama's servers to install Ollama (if missing) and download ${setup.system.recommendedModel} — recommended for ${setup.system.totalMemGiB} GB RAM. Afterwards, no internet connection is needed.`}
+                  : `Connects once to Ollama's servers to install Ollama (if missing) and download ${setup.system.recommendedModel} plus small Qwen, Mistral and DeepSeek models (several GB), sized for ${setup.system.totalMemGiB} GB RAM. Afterwards, no internet connection is needed.`}
               </p>
               {setup.job.phase !== 'idle' && (
                 <div className="mt-2" aria-live="polite">
@@ -478,7 +478,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
                     onClick={() => void handleAutoSetup()}
                     className="min-h-[40px] rounded-lg bg-teal-600 px-4 font-medium text-white hover:bg-teal-500"
                   >
-                    {setup.job.phase === 'error' ? 'Retry auto-setup' : 'Auto-setup Gemma'}
+                    {setup.job.phase === 'error' ? 'Retry auto-setup' : 'Auto-setup models'}
                   </button>
                 )}
               </div>
