@@ -261,3 +261,13 @@ test('SaveQueue maxWait: continuous updates (streaming) still reach the database
   await queue.flushAll();
   assert.ok(duringStream >= 2, `expected periodic writes while streaming, got ${duringStream}`);
 });
+
+test('ranks Qwen, DeepSeek and Mistral, and never auto-selects cloud or embedding tags', () => {
+  for (const [tag, family] of [['qwen3.5:4b', 'qwen'], ['deepseek-r1:1.5b', 'deepseek'], ['ministral-3:3b', 'mistral']]) {
+    const info = classifyAndRankModel(tag);
+    assert.equal(info.family, family);
+    assert.ok(info.rankScore > 0, tag);
+  }
+  const blocked = ['qwen3.5:cloud', 'qwen3-embedding:0.6b', 'deepseek-v3.1:671b-cloud'].map((n) => classifyAndRankModel(n));
+  assert.equal(pickRecommendedModel(blocked), null);
+});

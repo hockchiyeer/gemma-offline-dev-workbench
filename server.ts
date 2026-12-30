@@ -409,7 +409,7 @@ async function startServer() {
 
   // Tell the operator, in this terminal, whether the local LLM is actually up (the web app being up says nothing about it).
   {
-    const { findOllamaBinary, listInstalledModels } = await import('./server/ollamaSetup.ts');
+    const { findOllamaBinary, listInstalledModels, isAllowedGemmaTag } = await import('./server/ollamaSetup.ts');
     const models = await listInstalledModels();
     if (models === null && !findOllamaBinary()) {
       console.log(
@@ -419,12 +419,12 @@ async function startServer() {
       console.log(
         'Local LLM: DOWN - Ollama is installed but not running. Start the Ollama app, or run: npm run setup:gemma'
       );
-    } else if (!models.some((m) => m.toLowerCase().includes('gemma'))) {
-      console.log('Local LLM: UP, but no Gemma model installed. Run: npm run setup:gemma');
+    } else if (!models.some((m) => isAllowedGemmaTag(m))) {
+      console.log('Local LLM: UP, but no supported model installed. Run: npm run setup:gemma');
     } else {
       console.log(
         `Local LLM: UP - Ollama is running with: ${models
-          .filter((m) => m.toLowerCase().includes('gemma'))
+          .filter((m) => isAllowedGemmaTag(m))
           .join(', ')}. Nothing to download or start.`
       );
     }

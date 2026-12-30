@@ -440,8 +440,8 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
               <div className="font-medium text-slate-900 dark:text-white">Automatic Gemma setup</div>
               <p className="mt-1 leading-relaxed text-slate-600 dark:text-slate-400">
                 {setup.system.ollamaRunning &&
-                setup.system.installedModels.some((m) => m.toLowerCase().includes('gemma'))
-                  ? 'Ollama and a Gemma model are installed. Everything runs offline.'
+                setup.system.installedModels.some((m) => /gemma|qwen|deepseek|mistral/i.test(m))
+                  ? 'Ollama and a local model are installed. Everything runs offline.'
                   : `Connects once to Ollama's servers to install Ollama (if missing) and download ${setup.system.recommendedModel} — recommended for ${setup.system.totalMemGiB} GB RAM. Afterwards, no internet connection is needed.`}
               </p>
               {setup.job.phase !== 'idle' && (
@@ -503,7 +503,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
             <div className="mt-3 space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
               <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
                 <Terminal className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-                Install Free Google Gemma Models Locally
+                Install Free Open Models Locally
               </div>
               {RECOMMENDED_GEMMA_MODELS.map((item) => {
                 const cmd = `ollama pull ${item.tag}`;

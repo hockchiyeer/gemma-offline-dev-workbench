@@ -253,7 +253,7 @@ export interface LocalRuntimeConfig {
 export interface GemmaModelInfo {
   id: string;
   name: string;
-  family: 'gemma4' | 'gemma3n' | 'gemma3' | 'gemma2' | 'codegemma' | 'gemma' | 'other';
+  family: 'gemma4' | 'gemma3n' | 'gemma3' | 'gemma2' | 'codegemma' | 'gemma' | 'qwen' | 'deepseek' | 'mistral' | 'other';
   parameterLabel: string;
   sizeBytes?: number;
   quantization?: string;

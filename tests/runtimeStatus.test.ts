@@ -74,7 +74,7 @@ test('up but only non-Gemma or non-chat Gemma models -> "no-model", not ready', 
   const nonGemma = derive(up(['llama3:8b']), setup({ ollamaRunning: true }));
   assert.equal(nonGemma.level, 'no-model');
   assert.equal(nonGemma.tone, 'warn');
-  assert.match(nonGemma.label, /no Gemma/i);
+  assert.match(nonGemma.label, /no supported model/i);
 
   const embedOnly = derive(up(['embeddinggemma:300m']), setup({ ollamaRunning: true }));
   assert.equal(embedOnly.level, 'no-model');

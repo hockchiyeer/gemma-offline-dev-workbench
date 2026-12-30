@@ -17,10 +17,14 @@ export const OLLAMA_INSTALLER_URL = 'https://ollama.com/download/OllamaSetup.exe
 // The installer URL redirects to the release CDN; refuse any other final host.
 const INSTALLER_HOST_ALLOWLIST = [/(^|\.)ollama\.com$/, /(^|\.)github\.com$/, /(^|\.)githubusercontent\.com$/];
 
-/** Only Google Gemma-family tags may be pulled through this feature. */
-const GEMMA_TAG_RE = /^[a-z0-9]*gemma[a-z0-9]*:[a-z0-9._-]{1,32}$/;
+/**
+ * Only open-weight Gemma, Qwen, DeepSeek and Mistral tags may be pulled through this feature.
+ * Ollama "cloud" tags are refused: they run on remote servers and would break offline use.
+ */
+const MODEL_TAG_RE =
+  /^(?:[a-z0-9]*gemma[a-z0-9]*|qwen[a-z0-9.-]*|deepseek[a-z0-9.-]*|mistral|ministral[a-z0-9.-]*):[a-z0-9._-]{1,32}$/;
 export function isAllowedGemmaTag(tag: unknown): tag is string {
-  return typeof tag === 'string' && tag.length <= 48 && GEMMA_TAG_RE.test(tag);
+  return typeof tag === 'string' && tag.length <= 48 && MODEL_TAG_RE.test(tag) && !tag.includes('cloud');
 }
 
 /** Conservative pick: never auto-selects the very large models on unknown hardware. */
@@ -621,7 +625,7 @@ export function createSetupManager(deps: SetupDeps = defaultDeps) {
     start(model?: string): SetupState {
       if (state.running) throw new Error('Setup is already running.');
       const tag = model ?? recommendModel(deps.totalMem());
-      if (!isAllowedGemmaTag(tag)) throw new Error('Only Google Gemma model tags can be installed.');
+      if (!isAllowedGemmaTag(tag)) throw new Error('Only local Gemma, Qwen, DeepSeek or Mistral model tags can be installed.');
       controller = new AbortController();
       const { signal } = controller;
       state = {

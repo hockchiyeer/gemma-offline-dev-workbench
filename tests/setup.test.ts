@@ -64,11 +64,13 @@ test('recommendModel stays conservative by RAM', () => {
 });
 
 test('only Gemma-family tags are accepted', () => {
-  for (const ok of ['gemma4:e4b', 'gemma3:12b', 'codegemma:7b', 'gemma3n:e4b']) {
+  for (const ok of ['gemma4:e4b', 'gemma3:12b', 'codegemma:7b', 'gemma3n:e4b', 'qwen3.5:4b', 'deepseek-r1:1.5b', 'deepseek-coder:6.7b', 'ministral-3:3b', 'mistral:7b']) {
     assert.equal(isAllowedGemmaTag(ok), true, ok);
   }
   for (const bad of [
     'llama3:8b',
+    'qwen3.5:cloud',
+    'deepseek-v3.1:671b-cloud',
     'gemma4',
     'gemma4:e4b;rm -rf',
     '../gemma4:e4b',

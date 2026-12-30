@@ -33,6 +33,13 @@ export const RECOMMENDED_GEMMA_MODELS: RecommendedModelSpec[] = [
   { tag: 'gemma3n:e4b', note: 'Gemma 3n multimodal-ready efficient local edge model (5 GB RAM)' },
   { tag: 'gemma3:12b', note: 'Gemma 3 12B coding & refactoring workhorse (9 GB RAM)' },
   { tag: 'codegemma:7b', note: 'Code-specialized model for completion & fill-in-middle (6 GB RAM)' },
+  // CPU-friendly non-Gemma options for older laptops (download sizes are approximate).
+  { tag: 'qwen3.5:4b', note: 'Qwen 3.5 4B general coding model (~3.3 GB download, 8 GB RAM)' },
+  { tag: 'qwen3.5:2b', note: 'Qwen 3.5 2B, lighter and faster (~2.7 GB download)' },
+  { tag: 'ministral-3:3b', note: 'Mistral Ministral 3 3B edge model (~3 GB download, 8 GB RAM)' },
+  { tag: 'mistral:7b', note: 'Mistral 7B, older general model (~4.4 GB download, 16 GB RAM advised)' },
+  { tag: 'deepseek-coder:6.7b', note: 'DeepSeek Coder 6.7B, older code model (~3.8 GB download, 16 GB RAM advised)' },
+  { tag: 'deepseek-r1:1.5b', note: 'DeepSeek R1 distill, very light reasoning model (~1.1 GB download)' },
 ];
 
 export function isLoopbackBaseUrl(rawUrl: string): boolean {
@@ -64,10 +71,13 @@ const LATEST_TAG_PARAMS: Record<string, number> = {
   gemma2: 9,
   codegemma: 7,
   gemma: 7,
+  qwen: 9,
+  deepseek: 8,
+  mistral: 7,
 };
 
 /** Embedding / safety-classifier / vision-only variants cannot chat and must never be auto-selected. */
-const NON_CHAT_RE = /(embedding|shield|siglip|paligemma)/;
+const NON_CHAT_RE = /(embed|shield|siglip|paligemma)/;
 
 /**
  * Capability multiplier per generation. A newer generation is worth ≈2.4x the parameters of
@@ -83,7 +93,19 @@ export function generationFactor(family: GemmaModelInfo['family'], generation: n
   return 0.5;
 }
 
-// Rank free Google Gemma models: higher = more capable. Non-chat variants and non-Gemma models rank 0.
+// Rough per-parameter weighting for the other supported families (a heuristic, not a benchmark).
+function otherFamily(base: string): { family: 'qwen' | 'deepseek' | 'mistral'; factor: number } | null {
+  if (base.startsWith('qwen')) {
+    const factor = /^qwen[-_]?3\.[5-9]|^qwen[-_]?4/.test(base) ? 2.2 : base.startsWith('qwen3') ? 1.5 : 1.0;
+    return { family: 'qwen', factor };
+  }
+  if (base.startsWith('deepseek')) return { family: 'deepseek', factor: 1.0 };
+  if (base.startsWith('ministral')) return { family: 'mistral', factor: 1.8 };
+  if (/^(mistral|devstral|codestral)/.test(base)) return { family: 'mistral', factor: 0.8 };
+  return null;
+}
+
+// Rank supported local models: higher = more capable. Non-chat, cloud and unknown models rank 0.
 export function classifyAndRankModel(
   name: string,
   sizeBytes?: number,
@@ -115,6 +137,9 @@ export function classifyAndRankModel(
     generation = 1;
   }
 
+  const other = family === 'other' ? otherFamily(base) : null;
+  if (other) family = other.family;
+
   let parameterLabel = '';
   let billions = 0;
   const parsedParam = parseParamBillions(lower);
@@ -127,11 +152,13 @@ export function classifyAndRankModel(
     if (family === 'gemma4' && !lower.includes(':')) parameterLabel = 'E4B';
   }
 
-  const chatCapable = !NON_CHAT_RE.test(base);
+  // Cloud tags run remotely, so they are never auto-selected in this offline app.
+  const isCloud = /[:-]cloud$/.test(base);
+  const chatCapable = !NON_CHAT_RE.test(base) && !isCloud;
   const rankScore =
     family === 'other' || !chatCapable
       ? 0
-      : Math.max(0.1, billions) * generationFactor(family, generation);
+      : Math.max(0.1, billions) * (other ? other.factor : generationFactor(family, generation));
 
   return {
     id: name,
@@ -144,12 +171,12 @@ export function classifyAndRankModel(
   };
 }
 
-/** Best installed chat-capable Gemma; falls back to any other model, never an embedding/safety variant. */
+/** Best installed chat-capable supported model; falls back to any other model, never an embedding/safety variant. */
 export function pickRecommendedModel(models: GemmaModelInfo[]): GemmaModelInfo | null {
   const sorted = [...models].sort((a, b) => b.rankScore - a.rankScore);
   return (
     sorted.find((m) => m.family !== 'other' && m.rankScore > 0) ||
-    sorted.find((m) => m.family === 'other') ||
+    sorted.find((m) => m.family === 'other' && !/embed|cloud$/i.test(m.name)) ||
     null
   );
 }

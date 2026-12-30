@@ -102,7 +102,7 @@ export function deriveRuntimeStatus(input: RuntimeStatusInput): RuntimeStatus {
       return {
         level: 'no-model',
         tone: 'warn',
-        label: `${name} is running — no Gemma model`,
+        label: `${name} is running — no supported model`,
         detail: `${other} Install one with "npm run setup:gemma" or Runtime settings → Auto-setup.`.trim(),
         version: probe.version,
       };

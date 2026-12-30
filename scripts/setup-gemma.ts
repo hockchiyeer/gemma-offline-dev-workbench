@@ -26,7 +26,7 @@ if (args.includes('--check')) process.exit(system.ollamaRunning && system.instal
 
 const model = flag('--model') ?? system.recommendedModel;
 if (!isAllowedGemmaTag(model)) {
-  console.error(`"${model}" is not a Google Gemma model tag (expected e.g. gemma4:e4b).`);
+  console.error(`"${model}" is not a supported local model tag (expected e.g. gemma4:e4b or qwen3.5:4b).`);
   process.exit(2);
 }
 console.log(`Target model: ${model}${flag('--model') ? '' : ' (recommended for this machine)'}`);

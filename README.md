@@ -27,6 +27,25 @@ Pick the row that matches your situation. Every command below is safe to re-run:
 
 Node 20+ is required. Setup downloads Ollama and the model once; after that the app runs fully offline.
 
+## `npm audit` reports 4 moderate vulnerabilities
+
+The warnings come from one chain of build tools (`vite-plugin-pwa` → `workbox-build` → `glob` → `minimatch`), used to generate the offline service worker.
+
+Do **not** run `npm audit fix --force`: it downgrades `vite-plugin-pwa` from 2.0.0 to 1.1.0, a breaking change. Override only `glob` instead:
+
+```bash
+npm pkg set "overrides.workbox-build.glob=14.0.9"
+npm install
+npm audit
+npm run build
+```
+
+Commit `package.json` and `package-lock.json` once the build succeeds. Remove the override when `workbox-build` ships with a patched `glob`.
+
+If npm also warns that `esbuild` has an install script not covered by `allowScripts`, that script sets up the right binary for your machine. Allow it with `npm approve-scripts esbuild`.
+
+Tested on Linux with Node 22: 0 vulnerabilities, and the build and tests passed (December 2026).
+
 ## Is the local LLM up?
 
 The web page loading only proves the *web server* is up. Two places tell you about the *LLM*:
@@ -53,6 +72,17 @@ The web page loading only proves the *web server* is up. Two places tell you abo
 
 The bar re-checks every 15 s while healthy, every 5 s while down, and every 1.5 s during setup. It pauses in background tabs and re-checks the moment the tab is visible again or the network returns. Use the refresh button for an instant check and **Fix / set up** (or **Runtime**) to open Runtime settings. The check works through the local server, so it needs `npm start` / `npm run dev`; in a standalone PWA it falls back to a direct connection and cannot tell "not installed" from "stopped".
 
+## Qwen, DeepSeek and Mistral on an older CPU-only laptop
+
+These run through the same Ollama install. Gemma is still the default; pick another with `npm run setup:gemma -- --model <tag>` (the script name is unchanged), then select it in Runtime settings.
+
+| Laptop RAM | Try first | Alternatives | Download (approx.) |
+| --- | --- | --- | --- |
+| 8 GB | `qwen3.5:4b` | `ministral-3:3b`, `qwen3.5:2b`, `deepseek-r1:1.5b` | 1.1–3.3 GB |
+| 16 GB | `qwen3.5:4b` | `deepseek-coder:6.7b`, `mistral:7b`, `qwen3.5:9b` (slow on CPU) | 3.3–6.6 GB |
+
+Notes: update Ollama first, since newer models need a recent version. Set **Reasoning (Ollama)** to off for faster answers where the model allows it. If several models are installed, auto-selection favours the larger and newer one, which may be the slowest, so choose manually.
+
 ## What `setup:gemma` does (and does not) download
 
 `npm run setup:gemma` (also run by `setup-and-start.bat`, and by **Runtime settings → Auto-setup Gemma** in the app) checks before it acts, in this order:
@@ -63,7 +93,7 @@ The bar re-checks every 15 s while healthy, every 5 s while down, and every 1.5 
 
 It first prints a status line (for example `Ollama installed (on PATH) · service running · models: gemma4:e4b`), which is your confirmation of what it found.
 
-**Which model.** It targets one picked from your RAM: `gemma4:e2b` under 7 GB, otherwise `gemma4:e4b`. Larger models are never auto-selected. Choose explicitly with `npm run setup:gemma -- --model gemma4:26b`. Only Gemma-family tags are accepted.
+**Which model.** It targets one picked from your RAM: `gemma4:e2b` under 7 GB, otherwise `gemma4:e4b`. Larger models are never auto-selected. Choose explicitly with `npm run setup:gemma -- --model gemma4:26b`. Gemma, Qwen, DeepSeek and Mistral tags are accepted; cloud tags are refused.
 
 **Two cases where a download can still happen**
 
