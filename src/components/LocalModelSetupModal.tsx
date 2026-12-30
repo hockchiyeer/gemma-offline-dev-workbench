@@ -38,6 +38,9 @@ export const LocalModelSetupModal: React.FC<LocalModelSetupModalProps> = ({
   const [draft, setDraft] = useState<LocalRuntimeConfig>(config);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  // Snapshot of what was last submitted, so the confirmation hides once the form changes.
+  const [saved, setSaved] = useState<{ snapshot: string; error: string | null } | null>(null);
+  useEffect(() => setSaved(null), [isOpen]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
@@ -124,7 +127,14 @@ export const LocalModelSetupModal: React.FC<LocalModelSetupModalProps> = ({
       return;
     }
     setValidationError(null);
-    await onSaveConfig(draft);
+    setSaved(null);
+    try {
+      await onSaveConfig(draft);
+      setSaved({ snapshot: JSON.stringify(draft), error: null });
+    } catch (err) {
+      setSaved({ snapshot: JSON.stringify(draft), error: err instanceof Error ? err.message : 'Unknown error' });
+      return;
+    }
     await onRescan(draft);
   };
 
@@ -543,7 +553,22 @@ export const LocalModelSetupModal: React.FC<LocalModelSetupModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="sticky -bottom-5 sm:-bottom-6 flex flex-col-reverse gap-2 border-t border-slate-200 bg-white py-3 dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-end">
+            <p role="status" aria-live="polite" className="text-xs sm:mr-auto">
+              {validationError ? (
+                <span className="text-red-600 dark:text-red-400">Not saved: {validationError}</span>
+              ) : saved && saved.snapshot === JSON.stringify(draft) ? (
+                saved.error ? (
+                  <span className="text-red-600 dark:text-red-400">Not saved: {saved.error}</span>
+                ) : probing ? (
+                  <span className="text-slate-500">Saved. Checking the runtime…</span>
+                ) : probe.connected ? (
+                  <span className="text-teal-600 dark:text-teal-400">✓ Saved. Now using {draft.selectedModel}.</span>
+                ) : (
+                  <span className="text-amber-600 dark:text-amber-400">Saved, but the runtime is not reachable.</span>
+                )
+              ) : null}
+            </p>
             <button
               type="button"
               onClick={onClose}

@@ -2261,7 +2261,14 @@ export const AssistantPane: React.FC<AssistantPaneProps> = ({
                     {isUnansweredUser && (
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-teal-600/15 pt-2 text-xs text-slate-600 dark:border-teal-500/20 dark:text-slate-400">
                         <span className="text-[11px] text-amber-700 dark:text-amber-400">
-                          No response received yet (interrupted or timed out).
+                          {streamError && msgIndex === activeSession.messages.length - 1 ? (
+                            <span role="alert">
+                              {runtimeConfig.selectedModel} could not answer: {streamError}
+                              {/memory/i.test(streamError) && ' Try a smaller model, or close other apps to free RAM.'}
+                            </span>
+                          ) : (
+                            'No response received yet (interrupted or timed out).'
+                          )}
                         </span>
                         <button
                           type="button"
@@ -2455,7 +2462,7 @@ export const AssistantPane: React.FC<AssistantPaneProps> = ({
             );
           })}
 
-          {streamError && (
+          {streamError && activeSession?.messages[activeSession.messages.length - 1]?.role !== 'user' && (
             <div
               role="alert"
               className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-xs leading-relaxed text-red-700 dark:text-red-300"
