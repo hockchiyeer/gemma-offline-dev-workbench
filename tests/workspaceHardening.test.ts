@@ -90,7 +90,7 @@ test('resolveRoot refuses system folders, credential folders, the home directory
   assert.equal(resolveRoot(base), base);
 });
 
-test('resolveRoot: GEMMAVAULT_WORKSPACE_ROOTS (or an explicit list) restricts what can be opened, symlinks included', (t) => {
+test('resolveRoot: LOCALVAULT_WORKSPACE_ROOTS (or an explicit list) restricts what can be opened, symlinks included', (t) => {
   const allowed = tmp({ 'a/x.txt': '1' });
   const elsewhere = tmp({ 'b/y.txt': '1' });
   assert.equal(resolveRoot(path.join(allowed, 'a'), { allowedRoots: [allowed] }), path.join(allowed, 'a'));
@@ -109,16 +109,16 @@ test('resolveRoot: GEMMAVAULT_WORKSPACE_ROOTS (or an explicit list) restricts wh
 
   // The environment variable is read on every call.
   const sep = path.delimiter;
-  assert.deepEqual(configuredRoots({ GEMMAVAULT_WORKSPACE_ROOTS: ` /a${sep}/b${sep}${sep} ` } as NodeJS.ProcessEnv), ['/a', '/b']);
+  assert.deepEqual(configuredRoots({ LOCALVAULT_WORKSPACE_ROOTS: ` /a${sep}/b${sep}${sep} ` } as NodeJS.ProcessEnv), ['/a', '/b']);
   assert.deepEqual(configuredRoots({} as NodeJS.ProcessEnv), []);
-  const saved = process.env.GEMMAVAULT_WORKSPACE_ROOTS;
+  const saved = process.env.LOCALVAULT_WORKSPACE_ROOTS;
   try {
-    process.env.GEMMAVAULT_WORKSPACE_ROOTS = allowed;
+    process.env.LOCALVAULT_WORKSPACE_ROOTS = allowed;
     assert.equal(resolveRoot(path.join(allowed, 'a')), path.join(allowed, 'a'));
     refuses(() => resolveRoot(path.join(elsewhere, 'b')), 403);
   } finally {
-    if (saved === undefined) delete process.env.GEMMAVAULT_WORKSPACE_ROOTS;
-    else process.env.GEMMAVAULT_WORKSPACE_ROOTS = saved;
+    if (saved === undefined) delete process.env.LOCALVAULT_WORKSPACE_ROOTS;
+    else process.env.LOCALVAULT_WORKSPACE_ROOTS = saved;
   }
 });
 
@@ -379,7 +379,7 @@ test('a hostile repository config cannot run commands through our git calls (fsm
 
 test('parseMentionQuery: known prefixes scope the search; anything else searches everything', () => {
   const table: Array<[string, string, string]> = [
-    ['symbol:buildGemmaMessages', 'symbol', 'buildGemmaMessages'],
+    ['symbol:buildChatMessages', 'symbol', 'buildChatMessages'],
     ['SYM: build ', 'symbol', 'build'],
     ['fn:parse', 'symbol', 'parse'],
     ['file:src/lib/db.ts', 'file', 'src/lib/db.ts'],

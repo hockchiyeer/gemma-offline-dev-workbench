@@ -1,6 +1,6 @@
 import type { LocalRuntimeConfig } from '../types/vault';
-import type { ProbeResult } from './gemmaClient';
-import type { SetupStatus } from './gemmaSetup';
+import type { ProbeResult } from './llmClient';
+import type { SetupStatus } from './modelSetup';
 
 export type RuntimeLevel =
   | 'checking'
@@ -53,7 +53,7 @@ export function deriveRuntimeStatus(input: RuntimeStatusInput): RuntimeStatus {
       return {
         level: 'installing',
         tone: 'busy',
-        label: 'Downloading Gemma model…',
+        label: 'Downloading model…',
         detail: `${job.message} Chat is unavailable until it finishes.`,
         percent: job.percent,
       };
@@ -85,7 +85,7 @@ export function deriveRuntimeStatus(input: RuntimeStatusInput): RuntimeStatus {
       level: 'checking',
       tone: 'neutral',
       label: 'Checking local LLM…',
-      detail: 'Looking for a local Gemma runtime.',
+      detail: 'Looking for a local model runtime.',
     };
   }
 
@@ -97,13 +97,13 @@ export function deriveRuntimeStatus(input: RuntimeStatusInput): RuntimeStatus {
         : probe.models.filter((m) => m.family !== 'other' && m.rankScore > 0);
     if (usable.length === 0) {
       const other = probe.models.length
-        ? ` It only has non-chat/non-Gemma models (${probe.models.length}).`
+        ? ` It only has non-chat or unsupported models (${probe.models.length}).`
         : '';
       return {
         level: 'no-model',
         tone: 'warn',
         label: `${name} is running — no supported model`,
-        detail: `${other} Install one with "npm run setup:gemma" or Runtime settings → Auto-setup.`.trim(),
+        detail: `${other} Install one with "npm run setup:models" or Runtime settings → Auto-setup.`.trim(),
         version: probe.version,
       };
     }
@@ -137,7 +137,7 @@ export function deriveRuntimeStatus(input: RuntimeStatusInput): RuntimeStatus {
       tone: 'bad',
       label: 'Local LLM not installed',
       detail:
-        'The web app is running, but Ollama is not installed. Run "npm run setup:gemma" or use Runtime settings → Auto-setup (one-time download).',
+        'The web app is running, but Ollama is not installed. Run "npm run setup:models" or use Runtime settings → Auto-setup (one-time download).',
     };
   }
   const failed =
@@ -149,7 +149,7 @@ export function deriveRuntimeStatus(input: RuntimeStatusInput): RuntimeStatus {
       level: 'down',
       tone: 'bad',
       label: 'Local LLM is down',
-      detail: `The web app is running, but Ollama is installed and not running. Start the Ollama app or run "npm run setup:gemma".${failed}`,
+      detail: `The web app is running, but Ollama is installed and not running. Start the Ollama app or run "npm run setup:models".${failed}`,
     };
   }
   return {

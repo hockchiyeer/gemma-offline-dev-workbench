@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import {
   THINKING_TOKEN_HEADROOM,
-  streamLocalGemmaChat,
-} from '../src/lib/gemmaClient.ts';
+  streamLocalChat,
+} from '../src/lib/llmClient.ts';
 import type { LocalRuntimeConfig } from '../src/types/vault.ts';
 
 function fakeServer(handler: (body: Record<string, unknown>, res: http.ServerResponse) => void) {
@@ -56,7 +56,7 @@ test('thinking-only chunks are surfaced and the answer still arrives', async () 
   try {
     let think = '';
     let firstByteFired = false;
-    const out = await streamLocalGemmaChat({
+    const out = await streamLocalChat({
       config: cfg(s.url),
       messages: [{ role: 'user', content: 'hi' }],
       signal: new AbortController().signal,
@@ -83,7 +83,7 @@ test('reasoning-only response that hits the limit gives an actionable error', as
   ]);
   try {
     await assert.rejects(
-      streamLocalGemmaChat({
+      streamLocalChat({
         config: cfg(s.url),
         messages: [{ role: 'user', content: 'hi' }],
         signal: new AbortController().signal,
@@ -110,7 +110,7 @@ test('OpenAI-compatible reasoning_content deltas are surfaced alongside content'
   });
   try {
     let think = '';
-    const out = await streamLocalGemmaChat({
+    const out = await streamLocalChat({
       config: cfg(s.url, 'openai'),
       messages: [{ role: 'user', content: 'hi' }],
       signal: new AbortController().signal,
@@ -133,7 +133,7 @@ test('watchdog aborts a stalled stream with a readable error', async () => {
   });
   try {
     await assert.rejects(
-      streamLocalGemmaChat({
+      streamLocalChat({
         config: cfg(s.url),
         messages: [{ role: 'user', content: 'hi' }],
         signal: new AbortController().signal,

@@ -1,6 +1,6 @@
-# GemmaVault
+# LocalVault
 
-Offline-first, self-sustaining coding workbench powered by locally installed **Google Gemma** open-weight models (`gemma4`, `gemma3`, `gemma2`, `codegemma`) with an encrypted **IndexedDB** local database for code snippets, project documentation, and chat history.
+Offline-first, self-sustaining coding workbench powered by locally installed **open-weight** open-weight models (`gemma4`, `gemma3`, `gemma2`, `codegemma`) with an encrypted **IndexedDB** local database for code snippets, project documentation, and chat history.
 
 ## Features
 
@@ -15,15 +15,15 @@ Offline-first, self-sustaining coding workbench powered by locally installed **G
 
 ## Quick start
 
-Pick the row that matches your situation. Every command below is safe to re-run: nothing that is already installed is downloaded again (details in [What `setup:gemma` does](#what-setupgemma-does-and-does-not-download)).
+Pick the row that matches your situation. Every command below is safe to re-run: nothing that is already installed is downloaded again (details in [What `setup:models` does](#what-setupmodels-does-and-does-not-download)).
 
 | Situation | What to run |
 | --- | --- |
 | **First time, Windows** | Double-click `setup-and-start.bat`. It installs npm packages, sets up Ollama + a Gemma model, builds, starts the server and opens the browser. |
-| **First time, macOS / Linux** | Install Ollama yourself (the setup script prints the exact command), then:<br>`npm install` → `npm run setup:gemma` → `npm run build` → `npm start` |
+| **First time, macOS / Linux** | Install Ollama yourself (the setup script prints the exact command), then:<br>`npm install` → `npm run setup:models` → `npm run build` → `npm start` |
 | **Every later run** | `npm start` (then open <http://localhost:3000>). Ollama and the model are already installed, so no setup is needed. `npm start` rebuilds `dist/` automatically when the sources are newer than the last build. |
 | **Developing the app** | `npm run dev` (hot reload) instead of build + start. |
-| **Just check, change nothing** | `npm run setup:gemma -- --check` |
+| **Just check, change nothing** | `npm run setup:models -- --check` |
 
 Node 20+ is required. Setup downloads Ollama and the model once; after that the app runs fully offline.
 
@@ -69,9 +69,9 @@ The web page loading only proves the *web server* is up. Two places tell you abo
 | Line | Meaning | What to do |
 | --- | --- | --- |
 | `Local LLM: UP - Ollama is running with: gemma4:e4b. Nothing to download or start.` | Ready. | Nothing. |
-| `Local LLM: UP, but no Gemma model installed.` | Ollama runs, no Gemma model. | `npm run setup:gemma` |
-| `Local LLM: DOWN - Ollama is installed but not running.` | Installed, stopped. | Start the Ollama app, or `npm run setup:gemma`. |
-| `Local LLM: DOWN - Ollama is not installed.` | Not installed. | `npm run setup:gemma` (Windows), or install Ollama first (macOS/Linux). |
+| `Local LLM: UP, but no Gemma model installed.` | Ollama runs, no Gemma model. | `npm run setup:models` |
+| `Local LLM: DOWN - Ollama is installed but not running.` | Installed, stopped. | Start the Ollama app, or `npm run setup:models`. |
+| `Local LLM: DOWN - Ollama is not installed.` | Not installed. | `npm run setup:models` (Windows), or install Ollama first (macOS/Linux). |
 
 **Status bar** — shown under the header on every tab and updated by itself (no reload):
 
@@ -80,7 +80,7 @@ The web page loading only proves the *web server* is up. Two places tell you abo
 | Checking local LLM… | grey, spinner | First check in progress. |
 | **Local LLM ready** | green, tick | Shows the model that will answer and the Ollama version, e.g. `gemma4:e4b · Ollama v0.12.3 · 1 model`. |
 | Ollama is running — no Gemma model | amber, warning | Runtime is up but chat will fail; install a model. |
-| Starting local LLM… / Installing Ollama… / Downloading Gemma model… NN% | blue, spinner | Auto-setup is working; chat is unavailable until it finishes. |
+| Starting local LLM… / Installing Ollama… / Downloading model… NN% | blue, spinner | Auto-setup is working; chat is unavailable until it finishes. |
 | Local LLM is down | red, cross | The web app is running, but nothing answers at the configured URL (or Ollama is installed but stopped). |
 | Local LLM not installed | red, cross | The web app is running, but Ollama is not installed. |
 
@@ -88,7 +88,7 @@ The bar re-checks every 15 s while healthy, every 5 s while down, and every 1.5 
 
 ## Qwen, DeepSeek and Mistral on an older CPU-only laptop
 
-These run through the same Ollama install. Gemma is still the default; pick another with `npm run setup:gemma -- --model <tag>` (the script name is unchanged), then select it in Runtime settings.
+These run through the same Ollama install. Gemma is still the default; pick another with `npm run setup:models -- --model <tag>` (the script name is unchanged), then select it in Runtime settings.
 
 | Laptop RAM | Try first | Alternatives | Download (approx.) |
 | --- | --- | --- | --- |
@@ -99,7 +99,7 @@ Notes: update Ollama first, since newer models need a recent version. Set **Reas
 
 ## First-time setup installs four model families
 
-`setup-and-start.bat` (Windows), `sh setup-and-start.sh` (macOS/Linux), `npm run setup:gemma`, `npm run dev` and the in-app auto-setup download any of these that are missing:
+`setup-and-start.bat` (Windows), `sh setup-and-start.sh` (macOS/Linux), `npm run setup:models`, `npm run dev` and the in-app auto-setup download any of these that are missing:
 
 | Model | Download (approx.) |
 | --- | --- |
@@ -108,11 +108,11 @@ Notes: update Ollama first, since newer models need a recent version. Set **Reas
 | Mistral (`ministral-3:3b`) | 3 GB |
 | DeepSeek (`deepseek-r1:1.5b`) | 1.1 GB |
 
-To choose your own list, set `GEMMAVAULT_MODELS` before setup, for example `set GEMMAVAULT_MODELS=gemma4:e4b,qwen3.5:4b` in Windows Command Prompt. `--model <tag>` installs only that one. `npm start` never downloads. This section replaces the single-model behaviour described below.
+To choose your own list, set `LOCALVAULT_MODELS` before setup, for example `set LOCALVAULT_MODELS=gemma4:e4b,qwen3.5:4b` in Windows Command Prompt. `--model <tag>` installs only that one. `npm start` never downloads. This section replaces the single-model behaviour described below.
 
-## What `setup:gemma` does (and does not) download
+## What `setup:models` does (and does not) download
 
-`npm run setup:gemma` (also run by `setup-and-start.bat`, and by **Runtime settings → Auto-setup Gemma** in the app) checks before it acts, in this order:
+`npm run setup:models` (also run by `setup-and-start.bat`, and by **Runtime settings → Auto-setup Gemma** in the app) checks before it acts, in this order:
 
 1. **Ollama present or running?** If yes, the installer is **not** downloaded. The installer is fetched only on Windows, and only when Ollama is neither found nor responding. It is the official `OllamaSetup.exe`, must carry a valid digital signature issued to Ollama (`CN=Ollama` / `O=Ollama`), and installs silently for the current user (no admin prompt). macOS/Linux get exact manual instructions instead (they need sudo/Homebrew).
 2. **Service running?** If not, it is started. Ollama's folder is added to the Windows User `PATH` and existing shell profiles (`.bashrc`, `.bash_profile`, `.zshrc`, `.profile`) if missing.
@@ -120,7 +120,7 @@ To choose your own list, set `GEMMAVAULT_MODELS` before setup, for example `set 
 
 It first prints a status line (for example `Ollama installed (on PATH) · service running · models: gemma4:e4b`), which is your confirmation of what it found.
 
-**Which model.** It targets one picked from your RAM: `gemma4:e2b` under 7 GB, otherwise `gemma4:e4b`. Larger models are never auto-selected. Choose explicitly with `npm run setup:gemma -- --model gemma4:26b`. Gemma, Qwen, DeepSeek and Mistral tags are accepted; cloud tags are refused.
+**Which model.** It targets one picked from your RAM: `gemma4:e2b` under 7 GB, otherwise `gemma4:e4b`. Larger models are never auto-selected. Choose explicitly with `npm run setup:models -- --model gemma4:26b`. Gemma, Qwen, DeepSeek and Mistral tags are accepted; cloud tags are refused.
 
 **Two cases where a download can still happen**
 
@@ -135,7 +135,7 @@ If a firewall blocks `ollama.com`, install Ollama manually and run `ollama pull 
 | --- | --- | --- |
 | `ollama serve` | The Ollama app/service is already running (the status bar is green or the terminal says `UP`). | The Windows/macOS app and the Linux service start it automatically; a second one fails with "address already in use". Setup starts it for you if needed. |
 | `ollama pull <model>` | Setup has run, or `ollama list` shows the model. | Setup already pulls it. |
-| `npm run setup:gemma` | Every launch. | Harmless but pointless once installed; `npm start` is enough. |
+| `npm run setup:models` | Every launch. | Harmless but pointless once installed; `npm start` is enough. |
 | `npm run build` | The code has not changed since the last build. | `npm start` serves the existing `dist/`. |
 
 ## Choosing a model
@@ -154,7 +154,7 @@ Prefer **llama.cpp / LM Studio**? Start an OpenAI-compatible server (`llama-serv
 
 ## Snippet lineage & AI actions
 
-Open a snippet and use **Tools & AI** (on phones) or the toolbar (on larger screens). Each action sends the snippet to Gemma AI with a ready-made prompt, then files what comes back:
+Open a snippet and use **Tools & AI** (on phones) or the toolbar (on larger screens). Each action sends the snippet to AI with a ready-made prompt, then files what comes back:
 
 | Action | Asks Gemma to | Reply saved as child snippet? |
 | --- | --- | --- |
@@ -175,7 +175,7 @@ Open a snippet and use **Tools & AI** (on phones) or the toolbar (on larger scre
 ## Context handling & speed
 
 Local runtimes (Ollama, llama.cpp) keep a cache of the prompt they last read and only process what changed.
-GemmaVault builds prompts to take advantage of that:
+LocalVault builds prompts to take advantage of that:
 
 - **Stable prefix.** The system prompt stays constant; attached snippets/docs go on the *latest* user message, and
   every earlier turn is replayed exactly as it was sent (stored per message). Follow-up questions therefore reuse
@@ -225,7 +225,7 @@ Attach a repository or project folder to any coding chat in either of two modes:
 
 Inside any connected folder:
 
-1. Type `@` in the composer to attach **files** (`src/payments.ts`), **folders**, **symbols**, **git status / diff** (server mode), or vault snippets and docs. Add an optional prefix to narrow matches: `@symbol:buildGemmaMessages` (also `sym:` / `fn:`), `@file:db`, `@folder:src/lib` (also `dir:`), `@git:diff`, `@snippet:retry`, `@doc:notes`.
+1. Type `@` in the composer to attach **files** (`src/payments.ts`), **folders**, **symbols**, **git status / diff** (server mode), or vault snippets and docs. Add an optional prefix to narrow matches: `@symbol:buildChatMessages` (also `sym:` / `fn:`), `@file:db`, `@folder:src/lib` (also `dir:`), `@git:diff`, `@snippet:retry`, `@doc:notes`.
 2. Optional controls on the workspace bar:
    - **Auto-search**: finds related code chunks with local BM25 keyword search (ranking symbol declarations above call sites and implementation above tests/docs unless you ask about tests or docs), and optionally meaning-based search if you set an Ollama **Embedding model** (e.g. `embeddinggemma`) in **Model Setup**.
    - **Outline**: sends a compact project map of key files and top symbols.
@@ -235,7 +235,7 @@ Inside any connected folder:
 
 Git works when the opened folder is a **subfolder** of a repository (scoped to that folder, ignoring dotfiles repos rooted at your home directory), and excludes denied files—both their diffs and their names—from status and diff output.
 
-Safety: server folder access is disabled when exposed over LAN (`HOST=0.0.0.0`) and rejects path traversal, symlinks leaving the folder, OS folders (`/etc`, `/proc`, `/usr/bin`, `C:\Windows`, …), credential folders (`.ssh`, `.aws`, `.gnupg`, `.kube`), your home directory, and drive roots. Set `GEMMAVAULT_WORKSPACE_ROOTS` (`:`-delimited on macOS/Linux, `;` on Windows) to restrict openable folders to specific roots. Both modes honour `.gitignore` and `.gemmaignore`, exclude secret/key files (`id_rsa*`, `*.pem`, `.env*`, `service-account*.json`, `*.tfstate`, `*.tfvars`, etc.), `.git/`, binary/oversized files, and build directories, redact common secret patterns, wrap project content in dynamic code fences that cannot be closed early by file contents, and keep the search index strictly in memory.
+Safety: server folder access is disabled when exposed over LAN (`HOST=0.0.0.0`) and rejects path traversal, symlinks leaving the folder, OS folders (`/etc`, `/proc`, `/usr/bin`, `C:\Windows`, …), credential folders (`.ssh`, `.aws`, `.gnupg`, `.kube`), your home directory, and drive roots. Set `LOCALVAULT_WORKSPACE_ROOTS` (`:`-delimited on macOS/Linux, `;` on Windows) to restrict openable folders to specific roots. Both modes honour `.gitignore` and `.gemmaignore`, exclude secret/key files (`id_rsa*`, `*.pem`, `.env*`, `service-account*.json`, `*.tfstate`, `*.tfvars`, etc.), `.git/`, binary/oversized files, and build directories, redact common secret patterns, wrap project content in dynamic code fences that cannot be closed early by file contents, and keep the search index strictly in memory.
 
 ## Slow or stuck answers
 
@@ -277,9 +277,15 @@ npm test
 
 ## Network & Security Notes
 
-- **Loopback by default.** Locally, the server binds to `127.0.0.1` and rejects requests whose `Host` header is not a loopback name (DNS-rebinding defense). To use GemmaVault from a phone on your Wi-Fi, opt in explicitly: `HOST=0.0.0.0 npm start`. The app has no login, so only do this on a trusted network; enable the vault passphrase first.
+- **Loopback by default.** Locally, the server binds to `127.0.0.1` and rejects requests whose `Host` header is not a loopback name (DNS-rebinding defense). To use LocalVault from a phone on your Wi-Fi, opt in explicitly: `HOST=0.0.0.0 npm start`. The app has no login, so only do this on a trusted network; enable the vault passphrase first.
 - **Containers.** When `K_SERVICE` or `APP_URL` is set (managed container hosts) the server binds `0.0.0.0` by default and the Host-header and setup-endpoint guards relax accordingly; set `HOST=127.0.0.1` to force loopback. In this mode it also omits `X-Frame-Options: DENY` and the CSP `frame-ancestors` directive so preview iframes can embed the app; local runs enforce both. Don't leave `APP_URL` set if framing should stay blocked.
 - **Installed PWA without the Node server.** The browser then talks to Ollama directly, which requires CORS. This is the one case where you start Ollama yourself: quit any running Ollama first, then run `OLLAMA_ORIGINS="http://localhost:3000" ollama serve`. (With `npm start` / `npm run dev` the built-in proxy handles CORS and this is not needed.)
 - **Encryption is opt-in.** Until you set a passphrase in *Vault DB*, data is stored unencrypted in IndexedDB. A lost passphrase cannot be recovered — keep a `.gvbackup`.
 - **Reasoning traces and snippet lineage are stored.** A reply's reasoning ("Show reasoning") and derived child snippets (`parentId`, `derivedAction`, `version`, and provenance notes) are saved with their session or snippet in IndexedDB, so they are covered by vault encryption and included in `.gvbackup` files. Setting Reasoning to Off stops new reasoning traces from being created.
 - **Multiple tabs.** Locking one tab locks all; changing encryption or importing a backup reloads the others.
+
+## Renamed from GemmaVault
+
+The app is now **LocalVault** and works with any supported local model. `npm run setup:models` replaces the old setup command, and `LOCALVAULT_MODELS`, `LOCALVAULT_WORKSPACE_ROOTS` and `LOCALVAULT_INITIAL_DIR` replace the `GEMMAVAULT_*` variables.
+
+Some old names remain on purpose so that existing data still opens: the IndexedDB and browser storage keys, the encryption and backup format identifiers, and support for `.gemmaignore` (`.localvaultignore` also works). Model tags such as `gemma4:e4b` are the models' real names.

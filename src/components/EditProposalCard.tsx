@@ -346,7 +346,7 @@ export const EditProposalCard: React.FC<EditProposalCardProps> = ({
           onClick={onRepair}
           className="min-h-[34px] rounded-lg border border-teal-600/40 bg-teal-500/10 px-3 text-xs font-medium text-teal-800 hover:bg-teal-500/20 disabled:opacity-40 dark:text-teal-300"
         >
-          Ask Gemma to fix the failed {failed.length > 0 ? `change${failed.length === 1 ? '' : 's'}` : 'blocks'}
+          Ask the model to fix the failed {failed.length > 0 ? `change${failed.length === 1 ? '' : 's'}` : 'blocks'}
         </button>
       )}
     </div>

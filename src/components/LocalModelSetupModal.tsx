@@ -2,19 +2,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, RefreshCw, Terminal, X } from 'lucide-react';
 import {
   isLoopbackBaseUrl,
-  RECOMMENDED_GEMMA_MODELS,
+  RECOMMENDED_MODELS,
   type ProbeResult,
   type WebGPUStatus,
-} from '../lib/gemmaClient';
+} from '../lib/llmClient';
 import {
-  cancelGemmaSetup,
+  cancelModelSetup,
   fetchSetupStatus,
-  startGemmaSetup,
+  startModelSetup,
   type SetupStatus,
-} from '../lib/gemmaSetup';
-import type { GemmaModelInfo, LocalRuntimeConfig, RuntimeKind } from '../types/vault';
+} from '../lib/modelSetup';
+import type { LocalModelInfo, LocalRuntimeConfig, RuntimeKind } from '../types/vault';
 
-interface LocalGemmaSetupModalProps {
+interface LocalModelSetupModalProps {
   isOpen: boolean;
   onClose: () => void;
   config: LocalRuntimeConfig;
@@ -25,7 +25,7 @@ interface LocalGemmaSetupModalProps {
   onRescan: (overrideConfig?: LocalRuntimeConfig) => Promise<void>;
 }
 
-export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
+export const LocalModelSetupModal: React.FC<LocalModelSetupModalProps> = ({
   isOpen,
   onClose,
   config,
@@ -70,7 +70,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
   const handleAutoSetup = async () => {
     setSetupError(null);
     try {
-      await startGemmaSetup();
+      await startModelSetup();
       setSetup(await fetchSetupStatus());
     } catch (err) {
       setSetupError(err instanceof Error ? err.message : 'Auto-setup failed to start.');
@@ -128,7 +128,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
     await onRescan(draft);
   };
 
-  const availableModels: GemmaModelInfo[] = probe.models;
+  const availableModels: LocalModelInfo[] = probe.models;
 
   return (
     <div
@@ -467,7 +467,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
                 {setup.job.running ? (
                   <button
                     type="button"
-                    onClick={() => void cancelGemmaSetup()}
+                    onClick={() => void cancelModelSetup()}
                     className="min-h-[40px] rounded-lg border border-slate-300 px-3 font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
                     Cancel
@@ -505,7 +505,7 @@ export const LocalGemmaSetupModal: React.FC<LocalGemmaSetupModalProps> = ({
                 <Terminal className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
                 Install Free Open Models Locally
               </div>
-              {RECOMMENDED_GEMMA_MODELS.map((item) => {
+              {RECOMMENDED_MODELS.map((item) => {
                 const cmd = `ollama pull ${item.tag}`;
                 return (
                   <div

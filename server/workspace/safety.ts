@@ -83,9 +83,9 @@ export function isInsideDir(root: string, candidate: string, platform: NodeJS.Pl
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${pathMod.sep}`) && !pathMod.isAbsolute(rel);
 }
 
-/** Operator-configured roots (GEMMAVAULT_WORKSPACE_ROOTS, path-delimiter separated); empty means "any folder". */
+/** Operator-configured roots (LOCALVAULT_WORKSPACE_ROOTS, path-delimiter separated); empty means "any folder". */
 export function configuredRoots(env: NodeJS.ProcessEnv = process.env): string[] {
-  return (env.GEMMAVAULT_WORKSPACE_ROOTS ?? '')
+  return (env.LOCALVAULT_WORKSPACE_ROOTS ?? '')
     .split(path.delimiter)
     .map((r) => r.trim())
     .filter(Boolean);
@@ -125,7 +125,7 @@ export function resolveRoot(rawPath: string, opts: { allowedRoots?: string[] } =
         return false;
       }
     });
-    if (!ok) throw new WorkspaceError('That folder is outside the roots this server may open (GEMMAVAULT_WORKSPACE_ROOTS).', 403);
+    if (!ok) throw new WorkspaceError('That folder is outside the roots this server may open (LOCALVAULT_WORKSPACE_ROOTS).', 403);
   }
   return real;
 }

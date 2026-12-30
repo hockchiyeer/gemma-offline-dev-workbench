@@ -99,8 +99,8 @@ const SCOPE_PREFIXES: Record<string, MentionScope> = {
 };
 
 /**
- * Splits an "@query" into an optional scope and the search term: `symbol:buildGemmaMessages` ->
- * { scope: 'symbol', term: 'buildGemmaMessages' }. Anything without a known prefix searches everything.
+ * Splits an "@query" into an optional scope and the search term: `symbol:buildChatMessages` ->
+ * { scope: 'symbol', term: 'buildChatMessages' }. Anything without a known prefix searches everything.
  */
 export function parseMentionQuery(raw: string): { scope: MentionScope; term: string } {
   const m = raw.match(/^([a-z]+):(.*)$/i);

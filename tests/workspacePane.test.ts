@@ -1,4 +1,4 @@
-import { withModelName } from '../src/lib/gemmaClient.ts';
+import { withModelName } from '../src/lib/llmClient.ts';
 import { closeDom, domWindow, pressKey, textOf, typeInto } from './support/domEnv.ts';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -8,13 +8,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { createApp } from '../server.ts';
 import { createWorkspaceManager } from '../server/workspace/workspace.ts';
 import { ConfirmProvider } from '../src/components/ConfirmDialog.tsx';
-import { GemmaAssistantPane } from '../src/components/GemmaAssistantPane.tsx';
+import { AssistantPane } from '../src/components/AssistantPane.tsx';
 import { SnippetsView } from '../src/components/SnippetsView.tsx';
 import { createSessionSnippetGroup } from '../src/lib/snippetLineage.ts';
 import type { ChatMessage, ChatSession, CodeSnippet, LocalRuntimeConfig } from '../src/types/vault.ts';
 import { cleanupProjects, makeProject } from './support/workspaceFixture.ts';
 
-// ---- infrastructure: the real GemmaVault server, plus a fake Ollama that records what it is sent ----
+// ---- infrastructure: the real LocalVault server, plus a fake Ollama that records what it is sent ----
 interface ChatCall {
   messages: Array<{ role: string; content: string }>;
   options?: Record<string, unknown>;
@@ -144,7 +144,7 @@ async function mount(initial: ChatSession): Promise<Mounted> {
     return React.createElement(
       ConfirmProvider,
       null,
-      React.createElement(GemmaAssistantPane, {
+      React.createElement(AssistantPane, {
         sessions,
         activeSessionId: 'chat-1',
         onSelectSession: noop,
@@ -489,7 +489,7 @@ test('MentionPopup close button dismisses suggestions without deleting @ from th
   }
 });
 
-test('Save All button in Gemma AI batches all chat snippets under one expandable tree node in SnippetsView', async () => {
+test('Save All button in AI batches all chat snippets under one expandable tree node in SnippetsView', async () => {
   const initialSession: ChatSession = {
     id: 'chat-multi',
     projectId: 'p',
@@ -538,7 +538,7 @@ test('Save All button in Gemma AI batches all chat snippets under one expandable
     return React.createElement(
       ConfirmProvider,
       null,
-      React.createElement(GemmaAssistantPane, {
+      React.createElement(AssistantPane, {
         sessions,
         activeSessionId: initialSession.id,
         onSelectSession: noop,
@@ -720,7 +720,7 @@ test('Save All button in Gemma AI batches all chat snippets under one expandable
             activeProjectId: 'all',
             onSaveSnippet: noop,
             onDeleteSnippet: async () => {},
-            onSendToGemma: noop,
+            onSendToAssistant: noop,
           })
         )
       );
@@ -887,7 +887,7 @@ test('Live progressing status bar stays visible before first token and while str
     return React.createElement(
       ConfirmProvider,
       null,
-      React.createElement(GemmaAssistantPane, {
+      React.createElement(AssistantPane, {
         sessions,
         activeSessionId: session.id,
         onSelectSession: noop,

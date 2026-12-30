@@ -4,7 +4,7 @@
  */
 import type { ChatMessage, ConversationSummary, LocalRuntimeConfig } from '../types/vault';
 import { abbreviateSentContext, truncateAtBoundary } from './contextEngine';
-import { streamLocalGemmaChat } from './gemmaClient';
+import { streamLocalChat } from './llmClient';
 import { budgetTokens, MESSAGE_OVERHEAD_TOKENS } from './tokenEstimate';
 
 export const MAX_SUMMARY_CHARS = 3200;
@@ -81,7 +81,7 @@ async function summarizeOnce(
     },
   ];
   const run = (reasoning: 'off' | 'auto') =>
-    streamLocalGemmaChat({
+    streamLocalChat({
       config: {
         ...config,
         reasoning,

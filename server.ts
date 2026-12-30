@@ -143,7 +143,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.disable('x-powered-by');
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (!hostHeaderAllowed(req.headers.host, bindHost)) {
-      res.status(403).json({ error: 'Unexpected Host header for a loopback-only GemmaVault server.' });
+      res.status(403).json({ error: 'Unexpected Host header for a loopback-only LocalVault server.' });
       return;
     }
     next();
@@ -152,17 +152,17 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use(express.json({ limit: '4mb' }));
   app.use('/api', sameOriginOnly);
 
-  // --- Automatic local Gemma setup (install Ollama on Windows, start it, pull a Gemma model) ---
+  // --- Automatic local model setup (install Ollama on Windows, start it, pull local models) ---
   const setupGuard = (req: Request, res: Response, next: NextFunction) => {
     if (!allowSetup) {
       res.status(403).json({
-        error: 'Automatic setup is disabled while GemmaVault is exposed on the network. Run it on 127.0.0.1 to use it.',
+        error: 'Automatic setup is disabled while LocalVault is exposed on the network. Run it on 127.0.0.1 to use it.',
       });
       return;
     }
     // A custom header cannot be sent cross-site without a CORS preflight, which this server never grants.
-    if (req.method !== 'GET' && req.get('x-gemmavault-setup') !== '1') {
-      res.status(400).json({ error: 'Missing X-GemmaVault-Setup header.' });
+    if (req.method !== 'GET' && req.get('x-localvault-setup') !== '1') {
+      res.status(400).json({ error: 'Missing X-LocalVault-Setup header.' });
       return;
     }
     next();
@@ -190,12 +190,12 @@ export function createApp(options: CreateAppOptions = {}) {
   const workspaceGuard = (req: Request, res: Response, next: NextFunction) => {
     if (!allowWorkspace) {
       res.status(403).json({
-        error: 'Project folder access is disabled while GemmaVault is exposed on the network. Run it on 127.0.0.1 to use it.',
+        error: 'Project folder access is disabled while LocalVault is exposed on the network. Run it on 127.0.0.1 to use it.',
       });
       return;
     }
-    if (req.method !== 'GET' && req.get('x-gemmavault-workspace') !== '1') {
-      res.status(400).json({ error: 'Missing X-GemmaVault-Workspace header.' });
+    if (req.method !== 'GET' && req.get('x-localvault-workspace') !== '1') {
+      res.status(400).json({ error: 'Missing X-LocalVault-Workspace header.' });
       return;
     }
     next();
@@ -284,7 +284,7 @@ export function createApp(options: CreateAppOptions = {}) {
     }
   });
 
-  // Streaming local Gemma chat proxy
+  // Streaming local model chat proxy
   app.post('/api/local-ai/chat', async (req, res) => {
     const { baseUrl, kind, payload } = (req.body || {}) as {
       baseUrl?: string;
@@ -409,31 +409,31 @@ async function startServer() {
 
   // Tell the operator, in this terminal, whether the local LLM is actually up (the web app being up says nothing about it).
   {
-    const { findOllamaBinary, listInstalledModels, isAllowedGemmaTag } = await import('./server/ollamaSetup.ts');
+    const { findOllamaBinary, listInstalledModels, isAllowedModelTag } = await import('./server/ollamaSetup.ts');
     const models = await listInstalledModels();
     if (models === null && !findOllamaBinary()) {
       console.log(
-        'Local LLM: DOWN - Ollama is not installed. Run: npm run setup:gemma (or use Runtime settings -> Auto-setup in the app).'
+        'Local LLM: DOWN - Ollama is not installed. Run: npm run setup:models (or use Runtime settings -> Auto-setup in the app).'
       );
     } else if (models === null) {
       console.log(
-        'Local LLM: DOWN - Ollama is installed but not running. Start the Ollama app, or run: npm run setup:gemma'
+        'Local LLM: DOWN - Ollama is installed but not running. Start the Ollama app, or run: npm run setup:models'
       );
-    } else if (!models.some((m) => isAllowedGemmaTag(m))) {
-      console.log('Local LLM: UP, but no supported model installed. Run: npm run setup:gemma');
+    } else if (!models.some((m) => isAllowedModelTag(m))) {
+      console.log('Local LLM: UP, but no supported model installed. Run: npm run setup:models');
     } else {
       console.log(
         `Local LLM: UP - Ollama is running with: ${models
-          .filter((m) => isAllowedGemmaTag(m))
+          .filter((m) => isAllowedModelTag(m))
           .join(', ')}. Nothing to download or start.`
       );
     }
   }
 
   httpServer.listen(PORT, HOST, () => {
-    console.log(`GemmaVault local workbench running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+    console.log(`LocalVault local workbench running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
     if (!isManagedContainer && (HOST === '0.0.0.0' || HOST === '::')) {
-      console.warn('WARNING: GemmaVault is reachable from your network and has no authentication. Use only on trusted networks.');
+      console.warn('WARNING: LocalVault is reachable from your network and has no authentication. Use only on trusted networks.');
     }
   });
 }

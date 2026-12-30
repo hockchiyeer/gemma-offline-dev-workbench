@@ -1,8 +1,8 @@
 import os from 'node:os';
-import { createSetupManager, isAllowedGemmaTag, recommendModelSet } from '../server/ollamaSetup.ts';
+import { createSetupManager, isAllowedModelTag, recommendModelSet } from '../server/ollamaSetup.ts';
 
 /**
- * npm run setup:gemma [-- --model gemma4:e2b] [-- --check]
+ * npm run setup:models [-- --model gemma4:e2b] [-- --check]
  * Installs Ollama if missing (Windows), starts it, and downloads Gemma, Qwen, Mistral and DeepSeek
  * models (or only --model). --soft never fails the caller (used by `npm run dev`).
  */
@@ -29,7 +29,7 @@ if (args.includes('--check')) process.exit(system.ollamaRunning && system.instal
 const soft = args.includes('--soft');
 const model = flag('--model');
 const targets = model ? [model] : recommendModelSet(os.totalmem());
-const invalid = targets.filter((t) => !isAllowedGemmaTag(t));
+const invalid = targets.filter((t) => !isAllowedModelTag(t));
 if (invalid.length) {
   console.error(`Not a supported local model tag: ${invalid.join(', ')} (expected e.g. gemma4:e4b or qwen3.5:4b).`);
   process.exit(soft ? 0 : 2);

@@ -42,7 +42,7 @@ export {
 
 function readIgnoreForDir(dirAbs: string): IgnoreMatcher {
   const m = new IgnoreMatcher();
-  for (const name of ['.gitignore', '.gemmaignore']) {
+  for (const name of ['.gitignore', '.gemmaignore', '.localvaultignore']) {
     try {
       const p = path.join(dirAbs, name);
       const lst = fs.lstatSync(p);
@@ -239,7 +239,7 @@ export function applyIncrementalChanges(
     const norm = raw.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     if (!norm || norm === '.' || norm.split('/').includes('..')) continue;
     const base = norm.slice(norm.lastIndexOf('/') + 1);
-    if (base === '.gitignore' || base === '.gemmaignore') {
+    if (base === '.gitignore' || base === '.gemmaignore' || base === '.localvaultignore') {
       return scanWorkspace(rootReal, { previous: scan });
     }
     dirty.add(norm);

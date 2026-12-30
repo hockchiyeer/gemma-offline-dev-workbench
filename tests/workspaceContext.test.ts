@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildGemmaMessages } from '../src/lib/contextEngine.ts';
+import { buildChatMessages } from '../src/lib/contextEngine.ts';
 import {
   assembleContextBlocks,
   buildMentionCandidates,
@@ -116,7 +116,7 @@ test('gatherWorkspaceContext deduplicates search hits against @-mentioned files,
 
   const blocks = assembleContextBlocks({ edit: null, vault: [], gathered });
   const user1: ChatMessage = { id: 'u1', role: 'user', content: 'Q1', createdAt: 1 };
-  const payload1 = buildGemmaMessages('SYS', [user1], blocks, { contextTokens: 8192, reserveForReply: 1024 });
+  const payload1 = buildChatMessages('SYS', [user1], blocks, { contextTokens: 8192, reserveForReply: 1024 });
   assert.equal(payload1.messages[0].content, 'SYS');
   assert.ok(payload1.sentContext.includes('--- INSTRUCTIONS: Workspace notes ---'));
   assert.ok(payload1.sentContext.includes('--- FILE: src/a.ts ---'));

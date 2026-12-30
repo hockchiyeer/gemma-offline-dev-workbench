@@ -28,7 +28,7 @@ test('IndexedDB seeding, encryption, unlock, passphrase rotation, re-homing, and
   await assert.rejects(() => enableVaultEncryption('short', initial, 15));
 
   // 3. Enable AES-256-GCM encryption
-  const pass1 = 'GemmaVault!Passphrase#1';
+  const pass1 = 'LocalVault!Passphrase#1';
   const sealed = await enableVaultEncryption(pass1, initial, 15);
   assert.equal(sealed.meta.encryptionEnabled, true);
 
@@ -61,7 +61,7 @@ test('IndexedDB seeding, encryption, unlock, passphrase rotation, re-homing, and
   assert.equal(encryptedBundle.encrypted, true);
 
   // 5. Rotate passphrase and confirm old passphrase fails while new passphrase unlocks
-  const pass2 = 'Rotated!GemmaVault#2026';
+  const pass2 = 'Rotated!LocalVault#2026';
   const rotated = await changeVaultPassphrase(pass1, pass2, afterSave);
   assert.equal(await unlockVaultWithPassphrase(pass1), null);
   const unlocked2 = await unlockVaultWithPassphrase(pass2);
@@ -138,7 +138,7 @@ test('Late plaintext writes are refused while the vault is encrypted (e.g. strea
   const current = await getSecurityMeta();
   if (!current.encryptionEnabled) {
     const data = await loadWorkspaceData(null);
-    await enableVaultEncryption('GemmaVault!Guard#2026', data, 15);
+    await enableVaultEncryption('LocalVault!Guard#2026', data, 15);
   }
   const session = {
     id: 'chat-late-write',

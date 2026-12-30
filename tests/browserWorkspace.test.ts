@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ConfirmProvider } from '../src/components/ConfirmDialog.tsx';
-import { GemmaAssistantPane } from '../src/components/GemmaAssistantPane.tsx';
+import { AssistantPane } from '../src/components/AssistantPane.tsx';
 import {
   BrowserWorkspaceConnection,
   clearBrowserWorkspaceCache,
@@ -185,7 +185,7 @@ test('BrowserWorkspaceConnection scans safely, redacts secrets, searches lexical
   await conn.close();
 });
 
-test('GemmaAssistantPane uses File System Access API fallback when server /api/workspace/status reports unavailable', async () => {
+test('AssistantPane uses File System Access API fallback when server /api/workspace/status reports unavailable', async () => {
   clearBrowserWorkspaceCache();
   chatCalls.length = 0;
 
@@ -237,7 +237,7 @@ test('GemmaAssistantPane uses File System Access API fallback when server /api/w
     return React.createElement(
       ConfirmProvider,
       null,
-      React.createElement(GemmaAssistantPane, {
+      React.createElement(AssistantPane, {
         sessions,
         activeSessionId: 'chat-browser-1',
         onSelectSession: () => {},
@@ -410,7 +410,7 @@ test('webkitdirectory snapshot fallback works cleanly inside cross-origin iframe
     return React.createElement(
       ConfirmProvider,
       null,
-      React.createElement(GemmaAssistantPane, {
+      React.createElement(AssistantPane, {
         sessions,
         activeSessionId: 'chat-iframe-1',
         onSelectSession: () => {},

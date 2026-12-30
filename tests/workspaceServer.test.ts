@@ -250,7 +250,7 @@ test('Express /api/workspace routes enforce CSRF header and allowWorkspace flag'
 
     const blockedOp = await fetch(`http://127.0.0.1:${port}/api/workspace/open`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-GemmaVault-Workspace': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-LocalVault-Workspace': '1' },
       body: JSON.stringify({ root: process.cwd() }),
     });
     assert.equal(blockedOp.status, 403);
@@ -312,7 +312,7 @@ test('POST /api/workspace/browse enforces guards, resolves picked paths, and han
     // Selected directory returned with canonical path
     const okRes = await fetch(`http://127.0.0.1:${port}/api/workspace/browse`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-GemmaVault-Workspace': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-LocalVault-Workspace': '1' },
       body: JSON.stringify({ initialDir: root }),
     });
     assert.equal(okRes.status, 200);
@@ -324,7 +324,7 @@ test('POST /api/workspace/browse enforces guards, resolves picked paths, and han
     nextResult = { supported: true, cancelled: true, path: null };
     const cancelRes = await fetch(`http://127.0.0.1:${port}/api/workspace/browse`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-GemmaVault-Workspace': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-LocalVault-Workspace': '1' },
       body: JSON.stringify({}),
     });
     assert.deepEqual(await cancelRes.json(), { supported: true, cancelled: true, path: null });
@@ -332,7 +332,7 @@ test('POST /api/workspace/browse enforces guards, resolves picked paths, and han
     nextResult = { supported: false, cancelled: false, path: null };
     const unsupRes = await fetch(`http://127.0.0.1:${port}/api/workspace/browse`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-GemmaVault-Workspace': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-LocalVault-Workspace': '1' },
       body: JSON.stringify({}),
     });
     assert.deepEqual(await unsupRes.json(), { supported: false, cancelled: false, path: null });
@@ -376,7 +376,7 @@ test('POST /api/workspace/browse enforces guards, resolves picked paths, and han
     const abortCtrl = new AbortController();
     const pendingFetch = fetch(`http://127.0.0.1:${port2}/api/workspace/browse`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-GemmaVault-Workspace': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-LocalVault-Workspace': '1' },
       body: JSON.stringify({}),
       signal: abortCtrl.signal,
     }).catch(() => null);
@@ -384,7 +384,7 @@ test('POST /api/workspace/browse enforces guards, resolves picked paths, and han
     await new Promise((r) => setTimeout(r, 30));
     const cancelRes = await fetch(`http://127.0.0.1:${port2}/api/workspace/browse-cancel`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-GemmaVault-Workspace': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-LocalVault-Workspace': '1' },
       body: JSON.stringify({}),
     });
     assert.equal(cancelRes.status, 200);
@@ -396,7 +396,7 @@ test('POST /api/workspace/browse enforces guards, resolves picked paths, and han
     const abortCtrl2 = new AbortController();
     const pendingFetch2 = fetch(`http://127.0.0.1:${port2}/api/workspace/browse`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-GemmaVault-Workspace': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-LocalVault-Workspace': '1' },
       body: JSON.stringify({}),
       signal: abortCtrl2.signal,
     }).catch(() => null);

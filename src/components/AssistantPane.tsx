@@ -27,10 +27,10 @@ import {
 } from 'lucide-react';
 import { withModelName,
   thinkingHeadroom,
-  buildGemmaMessages,
-  streamLocalGemmaChat,
+  buildChatMessages,
+  streamLocalChat,
   type ProbeResult,
-} from '../lib/gemmaClient';
+} from '../lib/llmClient';
 import {
   appendMessageVersion,
   getActiveVersionIndex,
@@ -108,7 +108,7 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 import { MentionPopup, mentionOptionId } from './MentionPopup';
 import { WorkspaceBar, type WorkspacePreview } from './WorkspaceBar';
 
-interface GemmaAssistantPaneProps {
+interface AssistantPaneProps {
   sessions: ChatSession[];
   activeSessionId: string;
   onSelectSession: (id: string) => void;
@@ -170,7 +170,7 @@ interface GemmaAssistantPaneProps {
 const isAbortError = (err: unknown): boolean =>
   Boolean(err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError');
 
-export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
+export const AssistantPane: React.FC<AssistantPaneProps> = ({
   sessions,
   activeSessionId,
   onSelectSession,
@@ -863,7 +863,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
   const livePreview = useMemo(() => {
     if (!activeSession) return null;
     const draftMessage: ChatMessage = { id: 'draft', role: 'user', content: deferredInput, createdAt: 0 };
-    return buildGemmaMessages(
+    return buildChatMessages(
       withModelName(runtimeConfig.systemPrompt, runtimeConfig.selectedModel),
       [...activeSession.messages, draftMessage],
       editMode ? [EDIT_INSTRUCTION_BLOCK, ...resolveContextBlocks(attachments)] : resolveContextBlocks(attachments),
@@ -1208,7 +1208,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
         setStreamError('Project files were mentioned, but no project folder is connected to this chat, so they were not included.');
       }
 
-      const built = buildGemmaMessages(
+      const built = buildChatMessages(
         withModelName(runtimeConfig.systemPrompt, runtimeConfig.selectedModel),
         historyWithUser,
         assembleContextBlocks({
@@ -1239,7 +1239,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
       };
       await onUpdateSession(workingSession, { immediate: true });
 
-      const finalText = await streamLocalGemmaChat({
+      const finalText = await streamLocalChat({
         // Exact quoting matters more than variety when proposing SEARCH/REPLACE edits.
         config: isEditTurn
           ? { ...runtimeConfig, temperature: Math.min(runtimeConfig.temperature, 0.2) }
@@ -1309,7 +1309,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
           m.id === assistantMsgId
             ? {
                 ...m,
-                content: finalText || 'Empty response returned by local Gemma model.',
+                content: finalText || 'Empty response returned by local model.',
                 thinking: savedThinking,
                 durationMs: elapsed,
                 stats: measured,
@@ -1353,7 +1353,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
         const message =
           err instanceof Error
             ? err.message
-            : 'Unable to reach local Google Gemma runtime.';
+            : 'Unable to reach local model runtime.';
         setStreamError(message);
         const cleanedSession: ChatSession = {
           ...workingSession,
@@ -1523,7 +1523,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
               gathered,
             });
 
-      const built = buildGemmaMessages(
+      const built = buildChatMessages(
         withModelName(runtimeConfig.systemPrompt, runtimeConfig.selectedModel),
         historyUpToUser,
         contextBlocks,
@@ -1552,7 +1552,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
         await onUpdateSession(workingSession, { immediate: true });
       }
 
-      const finalText = await streamLocalGemmaChat({
+      const finalText = await streamLocalChat({
         config: isEditTurn
           ? { ...runtimeConfig, temperature: Math.min(runtimeConfig.temperature, 0.2) }
           : runtimeConfig,
@@ -1613,7 +1613,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
           : [];
 
       const nextVersion = {
-        content: finalText || 'Empty response returned by local Gemma model.',
+        content: finalText || 'Empty response returned by local model.',
         thinking: savedThinking,
         model: runtimeConfig.selectedModel,
         createdAt: Date.now(),
@@ -1639,7 +1639,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
         const message =
           err instanceof Error
             ? err.message
-            : 'Unable to reach local Google Gemma runtime.';
+            : 'Unable to reach local model runtime.';
         setStreamError(message);
       }
 
@@ -1797,7 +1797,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
               onClick={onCreateSession}
               aria-label="New coding chat"
               aria-describedby="new-coding-chat-tooltip"
-              title="New coding chat — Start a fresh conversation thread with local Gemma while keeping your existing chats saved."
+              title="New coding chat — Start a fresh conversation thread with the local model while keeping your existing chats saved."
               className="peer flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-teal-500/50 hover:bg-teal-50/70 hover:text-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-teal-500/40 dark:hover:bg-teal-950/40 dark:hover:text-teal-300"
             >
               <MessageSquarePlus className="h-4 w-4" />
@@ -1811,7 +1811,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
             >
               <div className="font-semibold text-white">New coding chat</div>
               <p className="mt-0.5 text-slate-300">
-                Start a fresh conversation thread with local Gemma while keeping your existing chats saved.
+                Start a fresh conversation thread with the local model while keeping your existing chats saved.
               </p>
             </div>
           </div>
@@ -1832,7 +1832,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
             type="button"
             onClick={onRescanRuntime}
             disabled={probing}
-            title="Scan local runtime endpoints for available Gemma models"
+            title="Scan local runtime endpoints for available local models"
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${probing ? 'animate-spin' : ''}`} />
@@ -1842,7 +1842,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
           <button
             type="button"
             onClick={onOpenRuntimeModal}
-            title="Configure local Gemma runtime, model, and prompt budget"
+            title="Configure local model runtime, model, and prompt budget"
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Settings2 className="h-3.5 w-3.5" />
@@ -1879,7 +1879,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                   </button>
                 </div>
                 <div className="mt-3 overflow-x-auto rounded-xl bg-slate-100 px-3.5 py-2.5 font-mono text-xs text-slate-800 dark:bg-slate-950 dark:text-slate-200">
-                  npm run setup:gemma
+                  npm run setup:models
                 </div>
                 <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
                   Safe to re-run: it skips Ollama and any model you already have, and only downloads what is missing.
@@ -1889,7 +1889,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
 
             {contextTrimmed && (
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-300">
-                Attached context or older turns were trimmed to fit the local Gemma context window budget.
+                Attached context or older turns were trimmed to fit the local model context window budget.
               </div>
             )}
 
@@ -2334,7 +2334,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                           aria-valuetext={`${generationStatusLabel} ${waitSeconds}s`}
                           className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800"
                         >
-                          <div className="gemma-progress-bar h-full w-1/3 rounded-full bg-teal-500 dark:bg-teal-400" />
+                          <div className="model-progress-bar h-full w-1/3 rounded-full bg-teal-500 dark:bg-teal-400" />
                         </div>
                       </div>
                     )}
@@ -2435,7 +2435,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                       aria-valuetext={`${generationStatusLabel} ${waitSeconds}s`}
                       className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800"
                     >
-                      <div className="gemma-progress-bar h-full w-1/3 rounded-full bg-teal-500 dark:bg-teal-400" />
+                      <div className="model-progress-bar h-full w-1/3 rounded-full bg-teal-500 dark:bg-teal-400" />
                     </div>
                     {thinkingText && (
                       <details className="rounded-lg border border-slate-200 p-2 font-mono text-slate-500 dark:border-slate-800 dark:text-slate-400">
@@ -2654,7 +2654,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                 aria-valuetext={`${generationStatusLabel} ${waitSeconds}s`}
                 className="h-1.5 w-full overflow-hidden rounded-full bg-teal-200/70 dark:bg-teal-950"
               >
-                <div className="gemma-progress-bar h-full w-1/3 rounded-full bg-teal-600 dark:bg-teal-400" />
+                <div className="model-progress-bar h-full w-1/3 rounded-full bg-teal-600 dark:bg-teal-400" />
               </div>
             </div>
           )}
@@ -2688,7 +2688,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
               </button>
               {editMode && (
                 <span className="text-slate-500 dark:text-slate-400">
-                  Gemma proposes small changes you can review, accept per change, apply or undo.
+                  The model proposes small changes you can review, accept per change, apply or undo.
                 </span>
               )}
             </div>
@@ -2697,7 +2697,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
           {showAttachDrawer && (
             <div className="max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
               <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
-                <span>Attach Local Snippets or Docs to Gemma Context</span>
+                <span>Attach Local Snippets or Docs to Model Context</span>
                 <button
                   type="button"
                   onClick={() => setShowAttachDrawer(false)}
@@ -2865,7 +2865,7 @@ export const GemmaAssistantPane: React.FC<GemmaAssistantPaneProps> = ({
                 type="button"
                 onClick={() => handleSend()}
                 disabled={!input.trim()}
-                aria-label="Send prompt to local Gemma"
+                aria-label="Send prompt to the local model"
                 className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl bg-teal-600 text-white transition-colors hover:bg-teal-500 disabled:opacity-40"
               >
                 <Send className="h-4 w-4" />

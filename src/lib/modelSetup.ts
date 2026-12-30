@@ -39,9 +39,9 @@ export interface SetupStatus {
 export const RUNTIME_CHANGED_EVENT = 'gemmavault:runtime-changed';
 const notifyRuntimeChanged = () => window.dispatchEvent(new Event(RUNTIME_CHANGED_EVENT));
 
-const HEADERS = { 'Content-Type': 'application/json', 'X-GemmaVault-Setup': '1' };
+const HEADERS = { 'Content-Type': 'application/json', 'X-LocalVault-Setup': '1' };
 
-/** Returns null when the local GemmaVault server (and so auto-setup) is unavailable, e.g. static PWA or non-loopback server. */
+/** Returns null when the local LocalVault server (and so auto-setup) is unavailable, e.g. static PWA or non-loopback server. */
 export async function fetchSetupStatus(): Promise<SetupStatus | null> {
   try {
     const resp = await fetch('/api/setup/status', { headers: HEADERS });
@@ -52,7 +52,7 @@ export async function fetchSetupStatus(): Promise<SetupStatus | null> {
   }
 }
 
-export async function startGemmaSetup(model?: string): Promise<void> {
+export async function startModelSetup(model?: string): Promise<void> {
   const resp = await fetch('/api/setup/start', {
     method: 'POST',
     headers: HEADERS,
@@ -65,7 +65,7 @@ export async function startGemmaSetup(model?: string): Promise<void> {
   notifyRuntimeChanged();
 }
 
-export async function cancelGemmaSetup(): Promise<void> {
+export async function cancelModelSetup(): Promise<void> {
   await fetch('/api/setup/cancel', { method: 'POST', headers: HEADERS, body: '{}' }).catch(
     () => undefined
   );

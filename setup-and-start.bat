@@ -1,10 +1,10 @@
 @echo off
-REM One-click Windows launcher: installs deps, installs Ollama + Gemma if missing, ensures PATH, builds, starts.
+REM One-click Windows launcher: installs deps, installs Ollama + models if missing, ensures PATH, builds, starts.
 cd /d "%~dp0"
 if not exist node_modules (
   call npm install || goto :fail
 )
-call npm run setup:gemma || goto :fail
+call npm run setup:models || goto :fail
 where ollama >nul 2>&1
 if errorlevel 1 (
   if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (

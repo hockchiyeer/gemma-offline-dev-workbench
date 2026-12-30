@@ -76,7 +76,7 @@ export interface ContextUsage {
   trimmedLatest: boolean;
 }
 
-export interface BuiltGemmaPayload {
+export interface BuiltChatPayload {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   truncated: boolean;
   /**
@@ -265,13 +265,13 @@ function toUnits(messages: ChatMessage[], scale: number): Unit[] {
  * Builds the request messages. `history` must end with the user message being sent. Older turns are
  * replayed exactly as stored; `contextBlocks` are attached to the latest user message only.
  */
-export function buildGemmaMessages(
+export function buildChatMessages(
   systemPrompt: string,
   history: ChatMessage[],
   contextBlocks: ContextBlock[],
   budget?: ContextBudget,
   options: BuildOptions = {}
-): BuiltGemmaPayload {
+): BuiltChatPayload {
   const scale = options.calibration?.scale ?? 1;
   const tok = (t: string) => budgetTokens(t, scale);
   const msgTok = (t: string) => tok(t) + MESSAGE_OVERHEAD_TOKENS;

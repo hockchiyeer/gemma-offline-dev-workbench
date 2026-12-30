@@ -47,7 +47,7 @@ export async function browseServerWorkspace(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-GemmaVault-Workspace': '1',
+      'X-LocalVault-Workspace': '1',
     },
     body: JSON.stringify(initialDir ? { initialDir } : {}),
     signal,
@@ -82,7 +82,7 @@ export async function cancelServerWorkspaceBrowse(): Promise<{ cancelled: boolea
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-GemmaVault-Workspace': '1',
+        'X-LocalVault-Workspace': '1',
       },
       body: JSON.stringify({}),
     });
@@ -133,7 +133,7 @@ export class WorkspaceConnection implements WorkspaceConnectionLike {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-GemmaVault-Workspace': '1',
+        'X-LocalVault-Workspace': '1',
       },
       body: JSON.stringify({ root: this.root, ...body }),
       signal,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyAndRankModel, type ProbeResult } from '../src/lib/gemmaClient.ts';
-import type { SetupStatus } from '../src/lib/gemmaSetup.ts';
+import { classifyAndRankModel, type ProbeResult } from '../src/lib/llmClient.ts';
+import type { SetupStatus } from '../src/lib/modelSetup.ts';
 import { deriveRuntimeStatus, nextPollDelayMs } from '../src/lib/runtimeStatus.ts';
 import type { LocalRuntimeConfig } from '../src/types/vault.ts';
 
@@ -120,7 +120,7 @@ test('setup job phases map to starting / installing with progress, and beat a st
   );
   assert.equal(pulling.level, 'installing');
   assert.equal(pulling.percent, 63);
-  assert.match(pulling.label, /Downloading Gemma/);
+  assert.match(pulling.label, /Downloading model/);
 });
 
 test('OpenAI-compatible runtime: any model counts, no Ollama version claimed', () => {

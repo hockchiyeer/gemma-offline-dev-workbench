@@ -4,7 +4,7 @@ import { after, test } from 'node:test';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ConfirmProvider } from '../src/components/ConfirmDialog.tsx';
-import { GemmaAssistantPane } from '../src/components/GemmaAssistantPane.tsx';
+import { AssistantPane } from '../src/components/AssistantPane.tsx';
 import {
   CODING_STARTER_CATEGORIES,
   CODING_STARTERS,
@@ -87,7 +87,7 @@ test('New Coding Session renders filterable coding task starters and loads selec
         React.createElement(
           ConfirmProvider,
           null,
-          React.createElement(GemmaAssistantPane, {
+          React.createElement(AssistantPane, {
             sessions: [curSession],
             activeSessionId: curSession.id,
             onSelectSession: () => {},

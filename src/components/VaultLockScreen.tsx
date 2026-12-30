@@ -40,7 +40,7 @@ export const VaultLockScreen: React.FC<VaultLockScreenProps> = ({ onUnlock }) =>
           </div>
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
-              GemmaVault Locked
+              LocalVault Locked
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               AES-256-GCM · PBKDF2-SHA256 Local Vault

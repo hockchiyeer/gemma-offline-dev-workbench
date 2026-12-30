@@ -1,5 +1,5 @@
 {
-  "name": "gemmavault",
+  "name": "localvault",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "predev": "tsx scripts/setup-gemma.ts --soft",
+    "predev": "tsx scripts/setup-models.ts --soft",
     "dev": "tsx server.ts",
     "prestart": "node scripts/ensure-build.mjs",
     "start": "tsx server.ts --production",
@@ -16,7 +16,8 @@
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "setup:gemma": "tsx scripts/setup-gemma.ts"
+    "setup:models": "tsx scripts/setup-models.ts",
+    "setup:gemma": "npm run setup:models --"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.0",

@@ -456,7 +456,7 @@ const DOC_WORDS = new Set(['readme', 'doc', 'docs', 'documentation', 'guide', 'm
 
 export const isTestPath = (p: string): boolean => TEST_PATH_RE.test(p);
 
-/** camelCase / snake_case name -> lowercase parts ("buildGemmaMessages" -> build, gemma, messages). */
+/** camelCase / snake_case name -> lowercase parts ("buildChatMessages" -> build, gemma, messages). */
 function nameParts(name: string): string[] {
   return name
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')

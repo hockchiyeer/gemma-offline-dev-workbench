@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   KEEP_RECENT_TURNS,
   REQUEST_DELIMITER,
-  buildGemmaMessages,
+  buildChatMessages,
   fitToTokens,
   inputBudgetTokens,
   planCompaction,
@@ -181,7 +181,7 @@ test('prefix property: each request starts with the exact previous request (cont
   let previous: Array<{ role: string; content: string }> | null = null;
   contexts.forEach((blocks, turn) => {
     const u = user(`question ${turn}`);
-    const built = buildGemmaMessages('SYSTEM', [...history, u], blocks, BIG);
+    const built = buildChatMessages('SYSTEM', [...history, u], blocks, BIG);
     assert.equal(built.truncated, false);
 
     if (previous) {
@@ -200,9 +200,9 @@ test('prefix property: each request starts with the exact previous request (cont
 
 test('the old attachment-in-system-prompt layout would have broken the prefix (regression guard)', () => {
   const u1 = user('first');
-  const t1 = buildGemmaMessages('SYSTEM', [u1], [snippetBlock('a.ts', 'one')], BIG);
+  const t1 = buildChatMessages('SYSTEM', [u1], [snippetBlock('a.ts', 'one')], BIG);
   const hist = [{ ...u1, sentContext: t1.sentContext }, assistant('ok'), user('second')];
-  const t2 = buildGemmaMessages('SYSTEM', hist, [snippetBlock('b.ts', 'two')], BIG);
+  const t2 = buildChatMessages('SYSTEM', hist, [snippetBlock('b.ts', 'two')], BIG);
   // System message identical although the attachments differ between turns.
   assert.equal(t1.messages[0].content, 'SYSTEM');
   assert.equal(t2.messages[0].content, 'SYSTEM');
@@ -213,21 +213,21 @@ test('the old attachment-in-system-prompt layout would have broken the prefix (r
 });
 
 test('context attaches to the latest user message with a request delimiter and is exposed for persistence', () => {
-  const built = buildGemmaMessages('S', [user('Fix it')], [snippetBlock('a.ts', 'x')], BIG);
+  const built = buildChatMessages('S', [user('Fix it')], [snippetBlock('a.ts', 'x')], BIG);
   const last = built.messages[built.messages.length - 1];
   assert.equal(last.role, 'user');
   assert.ok(last.content.startsWith('Attached Local Vault Context:'));
   assert.ok(last.content.endsWith(`${REQUEST_DELIMITER}Fix it`));
   assert.equal(last.content, renderUserTurn({ sentContext: built.sentContext, content: 'Fix it' }));
 
-  const none = buildGemmaMessages('S', [user('hello')], [], BIG);
+  const none = buildChatMessages('S', [user('hello')], [], BIG);
   assert.equal(none.sentContext, '');
   assert.equal(none.messages[none.messages.length - 1].content, 'hello');
 });
 
 test('placeholders and a leading assistant greeting are not replayed', () => {
   const greeting = assistant('Ready to assist offline!');
-  const built = buildGemmaMessages(
+  const built = buildChatMessages(
     'S',
     [greeting, user('q1'), assistant(''), user('q2')],
     [],
@@ -250,7 +250,7 @@ test('budget: older turns are dropped whole, oldest first, never partially', () 
     history.push(assistant(`answer ${i} ` + 'text '.repeat(120)));
   }
   history.push(user('latest'));
-  const built = buildGemmaMessages('S', history, [], { contextTokens: 4096, reserveForReply: 1024 });
+  const built = buildChatMessages('S', history, [], { contextTokens: 4096, reserveForReply: 1024 });
   assert.ok(built.usage.droppedTurns > 0);
   assert.equal(built.truncated, true);
   const body = built.messages.slice(1, -1);
@@ -270,7 +270,7 @@ test('budget: history can use more than its share when there is no attached cont
     history.push(user(`q${i} ` + 'x '.repeat(2000)), assistant(`a${i} ` + 'y '.repeat(2000)));
   }
   history.push(user('latest'));
-  const built = buildGemmaMessages('S', history, [], BIG);
+  const built = buildChatMessages('S', history, [], BIG);
   assert.equal(built.usage.droppedTurns, 0);
   assert.ok(built.usage.historyTokens > built.usage.historyCap, 'unused context share flows to history');
 });
@@ -282,7 +282,7 @@ test('budget: context keeps its share against a long history, and whole turns st
   }
   history.push(user('latest'));
   const big = snippetBlock('big.ts', 'const v = 1;\n'.repeat(800));
-  const built = buildGemmaMessages('S', history, [big], { contextTokens: 8192, reserveForReply: 2048 });
+  const built = buildChatMessages('S', history, [big], { contextTokens: 8192, reserveForReply: 2048 });
   assert.ok(built.usage.contextTokens > 0.3 * built.usage.inputBudget, 'context not starved by history');
   assert.ok(built.usage.contextTokens <= 0.5 * built.usage.inputBudget + 8);
   const last = built.messages[built.messages.length - 1].content;
@@ -291,7 +291,7 @@ test('budget: context keeps its share against a long history, and whole turns st
 });
 
 test('budget: an over-long latest message is trimmed to fit instead of overflowing the window', () => {
-  const built = buildGemmaMessages('S', [user('z'.repeat(60_000))], [], { contextTokens: 4096, reserveForReply: 1024 });
+  const built = buildChatMessages('S', [user('z'.repeat(60_000))], [], { contextTokens: 4096, reserveForReply: 1024 });
   assert.equal(built.usage.trimmedLatest, true);
   assert.equal(built.truncated, true);
   assert.ok(built.usage.totalTokens <= built.usage.inputBudget + 16);
@@ -302,15 +302,15 @@ test('budget: legacy numeric budget and the default still work', () => {
   assert.equal(inputBudgetTokens({ contextTokens: 8192, reserveForReply: 6144 }), 2048);
   assert.equal(inputBudgetTokens({ contextTokens: 2048, reserveForReply: 2000 }), 1024);
   assert.ok(inputBudgetTokens(24_000) >= 600);
-  const built = buildGemmaMessages('S', [user('hi')], [], 24_000);
+  const built = buildChatMessages('S', [user('hi')], [], 24_000);
   assert.equal(built.messages.length, 2);
 });
 
 test('calibration scale makes the allocator more conservative', () => {
   const history = [user('q ' + 'word '.repeat(500)), assistant('a ' + 'word '.repeat(500)), user('latest')];
   const budget = { contextTokens: 4096, reserveForReply: 1500 };
-  const plain = buildGemmaMessages('S', history, [], budget);
-  const dense = buildGemmaMessages('S', history, [], budget, { calibration: { scale: 2 } });
+  const plain = buildChatMessages('S', history, [], budget);
+  const dense = buildChatMessages('S', history, [], budget, { calibration: { scale: 2 } });
   assert.ok(dense.usage.historyTokensAll > plain.usage.historyTokensAll * 1.8);
   assert.ok(dense.usage.droppedTurns >= plain.usage.droppedTurns);
 });
@@ -334,7 +334,7 @@ test('summary replaces covered turns and is placed in the system message only', 
     coversUpToMessageId: chat[5].id, // through A2
     updatedAt: 1,
   };
-  const built = buildGemmaMessages('SYS', [...chat, user('next')], [], BIG, { summary });
+  const built = buildChatMessages('SYS', [...chat, user('next')], [], BIG, { summary });
   assert.ok(built.messages[0].content.startsWith('SYS'));
   assert.ok(built.messages[0].content.includes('Build the parser.'));
   assert.equal(built.usage.summaryActive, true);
@@ -343,7 +343,7 @@ test('summary replaces covered turns and is placed in the system message only', 
   assert.ok(text.includes('Q3 ') && text.includes('A4 '), 'turns after the summary are replayed');
 
   // A stale summary (covered message gone) is ignored rather than corrupting the prompt.
-  const stale = buildGemmaMessages('SYS', [...chat, user('next')], [], BIG, {
+  const stale = buildChatMessages('SYS', [...chat, user('next')], [], BIG, {
     summary: { ...summary, coversUpToMessageId: 'does-not-exist' },
   });
   assert.equal(stale.messages[0].content, 'SYS');
@@ -407,7 +407,7 @@ test('after compaction the prompt is stable again: consecutive requests share th
   let previous: Array<{ role: string; content: string }> | null = null;
   for (let t = 0; t < 3; t++) {
     const u = user(`follow-up ${t}`);
-    const built = buildGemmaMessages('SYS', [...history, u], [], input, { summary });
+    const built = buildChatMessages('SYS', [...history, u], [], input, { summary });
     assert.equal(built.usage.summaryActive, true);
     if (previous) {
       previous.forEach((m, i) => assert.deepEqual(built.messages[i], m));
@@ -428,7 +428,7 @@ test('slim fallback: an earlier turn that carried a big attachment keeps its Q&A
   const tight = { contextTokens: 8192, reserveForReply: 6144 }; // app defaults: ~2k prompt tokens
   const sent = `Attached Local Vault Context:\n--- SNIPPET: parse.ts (ts) ---\n${bigCode('p', 150)}`;
   const earlier = [user('Q1: why NaN?', { sentContext: sent }), assistant('A1: add a guard.')];
-  const built = buildGemmaMessages(
+  const built = buildChatMessages(
     'sys',
     [...earlier, user('Q2: review lexer too')],
     [{ title: 'lexer.ts', kind: 'snippet', content: bigCode('l', 300) }],
@@ -447,7 +447,7 @@ test('slim fallback: an earlier turn that carried a big attachment keeps its Q&A
 test('slim fallback never fires when everything fits, so the byte-identical prefix is preserved', () => {
   const sent = `Attached Local Vault Context:\n--- SNIPPET: a.ts (ts) ---\n${bigCode('a', 40)}`;
   const earlier = [user('Q1', { sentContext: sent }), assistant('A1')];
-  const built = buildGemmaMessages('sys', [...earlier, user('Q2')], [], BIG);
+  const built = buildChatMessages('sys', [...earlier, user('Q2')], [], BIG);
   assert.equal(built.usage.slimmedTurns, 0);
   assert.equal(built.messages[1].content, renderUserTurn(earlier[0]));
   assert.ok(built.messages[1].content.includes('export const a39'));
@@ -460,7 +460,7 @@ test('slim fallback: a turn too big even when slimmed is dropped whole, and olde
     user('Q-mid ' + 'long '.repeat(800)), assistant('A-mid ' + 'long '.repeat(800)),
     user('recent q'), assistant('recent a'),
   ];
-  const built = buildGemmaMessages('sys', [...hist, user('now')], [], tiny);
+  const built = buildChatMessages('sys', [...hist, user('now')], [], tiny);
   const all = built.messages.map((m) => m.content).join('\n');
   assert.ok(all.includes('recent q'));
   assert.ok(!all.includes('Q-mid'));

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LocalRuntimeConfig } from '../types/vault';
-import type { ProbeResult } from '../lib/gemmaClient';
-import { fetchSetupStatus, RUNTIME_CHANGED_EVENT, type SetupStatus } from '../lib/gemmaSetup';
+import type { ProbeResult } from '../lib/llmClient';
+import { fetchSetupStatus, RUNTIME_CHANGED_EVENT, type SetupStatus } from '../lib/modelSetup';
 import { deriveRuntimeStatus, nextPollDelayMs, type RuntimeStatus } from '../lib/runtimeStatus';
 
 interface Options {

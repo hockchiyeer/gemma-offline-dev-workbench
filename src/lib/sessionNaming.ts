@@ -56,7 +56,7 @@ export function cleanAttachmentLabel(att: ChatAttachmentRef): string {
 export function isDefaultSessionTitle(title: string): boolean {
   const trimmed = title.trim();
   if (!trimmed) return true;
-  if (trimmed.toLowerCase() === 'gemma local coding session') return true;
+  if (/^(gemma local|local gemma|local ai) coding session$/i.test(trimmed)) return true; // includes older saved titles
   return DEFAULT_TITLE_RE.test(trimmed);
 }
 

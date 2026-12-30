@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ConfirmProvider } from '../src/components/ConfirmDialog.tsx';
-import { GemmaAssistantPane } from '../src/components/GemmaAssistantPane.tsx';
+import { AssistantPane } from '../src/components/AssistantPane.tsx';
 import {
   extractFencedCodeBlocks,
   extractSnippetSnapshotFromSentContext,
@@ -54,12 +54,12 @@ test('extractSnippetSnapshotFromSentContext recovers the fenced snippet snapshot
   assert.equal(extractSnippetSnapshotFromSentContext(sentContext, 'Missing Snippet'), null);
 });
 
-test('GemmaAssistantPane renders expandable source snippet hyperlinks and dustbin deleted indicators', () => {
+test('AssistantPane renders expandable source snippet hyperlinks and dustbin deleted indicators', () => {
   const html = renderToStaticMarkup(
     React.createElement(
       ConfirmProvider,
       null,
-      React.createElement(GemmaAssistantPane, {
+      React.createElement(AssistantPane, {
         sessions: [
           {
             id: 'chat-1',
@@ -167,5 +167,5 @@ test('GemmaAssistantPane renders expandable source snippet hyperlinks and dustbi
   assert.ok(html.includes('aria-label="New coding chat"'));
   assert.ok(html.includes('aria-describedby="new-coding-chat-tooltip"'));
   assert.ok(html.includes('id="new-coding-chat-tooltip" role="tooltip"'));
-  assert.ok(html.includes('Start a fresh conversation thread with local Gemma while keeping your existing chats saved.'));
+  assert.ok(html.includes('Start a fresh conversation thread with the local model while keeping your existing chats saved.'));
 });

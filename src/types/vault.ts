@@ -47,7 +47,7 @@ export interface CodeSnippet {
   version?: number;
   /** Hash of the parent's code when this version was derived (lets the UI flag a parent that changed since). */
   baseHash?: string;
-  /** Originating Gemma AI chat session ID when saved from a chat instance (group root or child). */
+  /** Originating AI chat session ID when saved from a chat instance (group root or child). */
   sourceSessionId?: string;
   /** Originating assistant message ID when batch-saved from a chat instance. */
   sourceMessageId?: string;
@@ -250,7 +250,7 @@ export interface LocalRuntimeConfig {
   systemPrompt: string;
 }
 
-export interface GemmaModelInfo {
+export interface LocalModelInfo {
   id: string;
   name: string;
   family: 'gemma4' | 'gemma3n' | 'gemma3' | 'gemma2' | 'codegemma' | 'gemma' | 'qwen' | 'deepseek' | 'mistral' | 'other';

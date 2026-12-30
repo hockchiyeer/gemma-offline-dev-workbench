@@ -4,7 +4,7 @@ import { after, test } from 'node:test';
 import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ConfirmProvider } from '../src/components/ConfirmDialog.tsx';
-import { GemmaAssistantPane } from '../src/components/GemmaAssistantPane.tsx';
+import { AssistantPane } from '../src/components/AssistantPane.tsx';
 import { CODING_STARTERS } from '../src/lib/codingStarters.ts';
 import {
   deriveSessionTitle,
@@ -75,7 +75,7 @@ test('deriveSessionTitle generates concise, word-safe titles for starters, snipp
   assert.ok(freeTitle.startsWith('Optimize database connection pooling'));
 });
 
-test('GemmaAssistantPane supports inline session rename and locks custom name against auto-naming', async () => {
+test('AssistantPane supports inline session rename and locks custom name against auto-naming', async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -134,7 +134,7 @@ test('GemmaAssistantPane supports inline session rename and locks custom name ag
     return React.createElement(
       ConfirmProvider,
       null,
-      React.createElement(GemmaAssistantPane, {
+      React.createElement(AssistantPane, {
         sessions,
         activeSessionId: initial.id,
         onSelectSession: () => {},
@@ -203,7 +203,7 @@ test('GemmaAssistantPane supports inline session rename and locks custom name ag
     const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
     await act(async () => typeInto(textarea, 'Write a Python script for token buckets'));
     const sendBtn = container.querySelector(
-      'button[aria-label="Send prompt to local Gemma"]'
+      'button[aria-label="Send prompt to the local model"]'
     ) as HTMLButtonElement;
     await act(async () => sendBtn.click());
 

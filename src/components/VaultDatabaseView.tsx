@@ -238,7 +238,7 @@ export const VaultDatabaseView: React.FC<VaultDatabaseViewProps> = ({
     const a = document.createElement('a');
     const dateSlug = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `gemmavault-backup-${dateSlug}.gvbackup`;
+    a.download = `localvault-backup-${dateSlug}.gvbackup`;
     a.click();
     URL.revokeObjectURL(url);
   };

@@ -126,7 +126,7 @@ async function pickWindowsFolder(initialDir?: string, signal?: AbortSignal): Pro
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-$initialDir = $env:GEMMAVAULT_INITIAL_DIR
+$initialDir = $env:LOCALVAULT_INITIAL_DIR
 
 $csharp = @'
 using System;
@@ -135,7 +135,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace GemmaVaultNative {
+namespace LocalVaultNative {
   public static class FolderPicker {
     private const uint FOS_NOCHANGEDIR = 0x00000008;
     private const uint FOS_PICKFOLDERS = 0x00000020;
@@ -341,7 +341,7 @@ $usedModern = $false
 try {
   Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Windows.Forms, System.Drawing -ErrorAction Stop
   $usedModern = $true
-  $picked = [GemmaVaultNative.FolderPicker]::Pick($initialDir)
+  $picked = [LocalVaultNative.FolderPicker]::Pick($initialDir)
 } catch {
   $usedModern = $false
 }
@@ -384,7 +384,7 @@ if ($picked) {
   const res = await runDialogFile(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand', encoded],
-    initialDir ? { GEMMAVAULT_INITIAL_DIR: initialDir } : undefined,
+    initialDir ? { LOCALVAULT_INITIAL_DIR: initialDir } : undefined,
     signal
   );
 
@@ -401,15 +401,15 @@ if ($picked) {
 async function pickMacFolder(initialDir?: string, signal?: AbortSignal): Promise<BrowseWorkspaceResult> {
   const script = initialDir
     ? [
-        'set initDir to system attribute "GEMMAVAULT_INITIAL_DIR"',
-        'POSIX path of (choose folder with prompt "Select a project folder for GemmaVault" default location (POSIX file initDir))',
+        'set initDir to system attribute "LOCALVAULT_INITIAL_DIR"',
+        'POSIX path of (choose folder with prompt "Select a project folder for LocalVault" default location (POSIX file initDir))',
       ].join('\n')
-    : 'POSIX path of (choose folder with prompt "Select a project folder for GemmaVault")';
+    : 'POSIX path of (choose folder with prompt "Select a project folder for LocalVault")';
 
   const res = await runDialogFile(
     'osascript',
     ['-e', script],
-    initialDir ? { GEMMAVAULT_INITIAL_DIR: initialDir } : undefined,
+    initialDir ? { LOCALVAULT_INITIAL_DIR: initialDir } : undefined,
     signal
   );
 
@@ -432,7 +432,7 @@ async function pickLinuxFolder(initialDir?: string, signal?: AbortSignal): Promi
     return { supported: false, cancelled: false, path: null };
   }
 
-  const zenityArgs = ['--file-selection', '--directory', '--title=Select a project folder for GemmaVault'];
+  const zenityArgs = ['--file-selection', '--directory', '--title=Select a project folder for LocalVault'];
   if (initialDir) zenityArgs.push(`--filename=${initialDir.replace(/\/+$/, '')}/`);
   const zenity = await runDialogFile('zenity', zenityArgs, undefined, signal);
   if (zenity.cancelled) return { supported: true, cancelled: true, path: null };
@@ -449,7 +449,7 @@ async function pickLinuxFolder(initialDir?: string, signal?: AbortSignal): Promi
     return { supported: false, cancelled: false, path: null };
   }
 
-  const kdialogArgs = ['--getexistingdirectory', initialDir || process.cwd(), '--title', 'Select a project folder for GemmaVault'];
+  const kdialogArgs = ['--getexistingdirectory', initialDir || process.cwd(), '--title', 'Select a project folder for LocalVault'];
   const kdialog = await runDialogFile('kdialog', kdialogArgs, undefined, signal);
   if (kdialog.cancelled) return { supported: true, cancelled: true, path: null };
   if (kdialog.enoent) return { supported: false, cancelled: false, path: null };

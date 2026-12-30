@@ -1,14 +1,14 @@
-import type { GemmaModelInfo, GenerationStats, LocalRuntimeConfig } from '../types/vault';
+import type { LocalModelInfo, GenerationStats, LocalRuntimeConfig } from '../types/vault';
 
 // The prompt builder lives in contextEngine.ts; re-exported here so existing imports keep working.
-export { buildGemmaMessages } from './contextEngine';
-export type { BuiltGemmaPayload } from './contextEngine';
+export { buildChatMessages } from './contextEngine';
+export type { BuiltChatPayload } from './contextEngine';
 
 export interface ProbeResult {
   connected: boolean;
   transport: 'direct' | 'proxy' | 'none';
-  models: GemmaModelInfo[];
-  recommendedModel: GemmaModelInfo | null;
+  models: LocalModelInfo[];
+  recommendedModel: LocalModelInfo | null;
   /** Ollama build version (e.g. "0.12.3") when the runtime reports one. */
   version?: string;
   error?: string;
@@ -24,7 +24,7 @@ export interface RecommendedModelSpec {
   note: string;
 }
 
-export const RECOMMENDED_GEMMA_MODELS: RecommendedModelSpec[] = [
+export const RECOMMENDED_MODELS: RecommendedModelSpec[] = [
   { tag: 'gemma4:31b', note: 'Flagship Google Gemma 4 dense reasoning & coding (24 GB+ RAM)' },
   { tag: 'gemma4:26b', note: 'Gemma 4 26B MoE high-speed coding & architecture (18 GB RAM)' },
   { tag: 'gemma4:12b', note: 'Gemma 4 12B Unified mid-tier coding model between E4B and 26B (~8 GB download)' },
@@ -85,7 +85,7 @@ const NON_CHAT_RE = /(embed|shield|siglip|paligemma)/;
  * new one while, at equal size, the newest generation always wins. Future generations
  * (gemma5, ...) scale upward automatically instead of falling into a generic bucket.
  */
-export function generationFactor(family: GemmaModelInfo['family'], generation: number): number {
+export function generationFactor(family: LocalModelInfo['family'], generation: number): number {
   if (family === 'codegemma') return 0.6;
   if (generation >= 4) return 2.4 + (generation - 4) * 0.8;
   if (generation === 3) return 1.0;
@@ -110,10 +110,10 @@ export function classifyAndRankModel(
   name: string,
   sizeBytes?: number,
   quantization?: string
-): GemmaModelInfo {
+): LocalModelInfo {
   const lower = name.toLowerCase();
   const base = lower.split('/').pop() || lower;
-  let family: GemmaModelInfo['family'] = 'other';
+  let family: LocalModelInfo['family'] = 'other';
   let generation = 0;
 
   const gen = base.match(/gemma[-_ ]?(\d+)(n)?(?![a-z0-9])/);
@@ -172,7 +172,7 @@ export function classifyAndRankModel(
 }
 
 /** Best installed chat-capable supported model; falls back to any other model, never an embedding/safety variant. */
-export function pickRecommendedModel(models: GemmaModelInfo[]): GemmaModelInfo | null {
+export function pickRecommendedModel(models: LocalModelInfo[]): LocalModelInfo | null {
   const sorted = [...models].sort((a, b) => b.rankScore - a.rankScore);
   return (
     sorted.find((m) => m.family !== 'other' && m.rankScore > 0) ||
@@ -207,7 +207,7 @@ function normalizeBaseUrl(url: string): string {
 async function parseModelsResponse(
   kind: LocalRuntimeConfig['kind'],
   data: unknown
-): Promise<GemmaModelInfo[]> {
+): Promise<LocalModelInfo[]> {
   const rawList: Array<{ name: string; size?: number; quant?: string }> = [];
 
   if (kind === 'ollama') {
@@ -255,7 +255,7 @@ async function fetchOllamaVersionDirect(baseUrl: string): Promise<string | undef
   }
 }
 
-export async function probeLocalGemmaRuntime(config: LocalRuntimeConfig): Promise<ProbeResult> {
+export async function probeLocalRuntime(config: LocalRuntimeConfig): Promise<ProbeResult> {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   if (!isLoopbackBaseUrl(baseUrl)) {
     return {
@@ -333,11 +333,11 @@ export async function probeLocalGemmaRuntime(config: LocalRuntimeConfig): Promis
     transport: 'none',
     models: [],
     recommendedModel: null,
-    error: `No local Gemma runtime detected at ${baseUrl}. Start Ollama or LM Studio on this device.`,
+    error: `No local model runtime detected at ${baseUrl}. Start Ollama or LM Studio on this device.`,
   };
 }
 
-export interface StreamGemmaOptions {
+export interface StreamChatOptions {
   config: LocalRuntimeConfig;
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   transportHint?: 'direct' | 'proxy' | 'none';
@@ -383,7 +383,7 @@ export function withModelName(systemPrompt: string, model: string): string {
   return `${systemPrompt}\n\nThe model you are running as is "${model}". If asked which model you are, give that name, even if earlier messages say otherwise.`;
 }
 
-export async function streamLocalGemmaChat({
+export async function streamLocalChat({
   config,
   messages,
   transportHint,
@@ -394,7 +394,7 @@ export async function streamLocalGemmaChat({
   onStats,
   firstByteTimeoutMs = FIRST_BYTE_TIMEOUT_MS,
   idleTimeoutMs = IDLE_TIMEOUT_MS,
-}: StreamGemmaOptions): Promise<string> {
+}: StreamChatOptions): Promise<string> {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
   if (!isLoopbackBaseUrl(baseUrl)) {
     throw new Error('Blocked non-local endpoint. Configure a localhost or 127.0.0.1 URL.');
@@ -485,7 +485,7 @@ export async function streamLocalGemmaChat({
     }
 
     if (!response.ok || !response.body) {
-      let errDetail = `Local Gemma runtime error (HTTP ${response.status})`;
+      let errDetail = `Local model runtime error (HTTP ${response.status})`;
       try {
         const errJson = await response.json();
         if (errJson?.error) errDetail = typeof errJson.error === 'string' ? errJson.error : errJson.error.message || errDetail;
@@ -641,7 +641,7 @@ export async function streamLocalGemmaChat({
 
     if (!accumulated.trim() && !thinking.trim() && config.reasoning === 'off' && config.kind === 'ollama') {
       throw new Error(
-        'The model returned an empty answer with Reasoning turned off. Some Gemma builds need reasoning on: set Reasoning to "Auto" in Model Setup and retry.'
+        'The model returned an empty answer with Reasoning turned off. Some models need reasoning on: set Reasoning to "Auto" in Model Setup and retry.'
       );
     }
 

@@ -26,7 +26,7 @@ interface DocsViewProps {
   onSaveDoc: (doc: DocPage) => void | Promise<void>;
   onDeleteDoc: (id: string) => Promise<void>;
   onSaveSnippetFromCode: (code: string, language: SupportedLanguage) => Promise<void>;
-  onSendDocToGemma: (doc: DocPage, prompt: string) => void;
+  onSendDocToAssistant: (doc: DocPage, prompt: string) => void;
   onMobileDetailChange?: (active: boolean) => void;
 }
 
@@ -45,7 +45,7 @@ export const DocsView: React.FC<DocsViewProps> = ({
   onSaveDoc,
   onDeleteDoc,
   onSaveSnippetFromCode,
-  onSendDocToGemma,
+  onSendDocToAssistant,
   onMobileDetailChange,
 }) => {
   const confirm = useConfirm();
@@ -429,7 +429,7 @@ export const DocsView: React.FC<DocsViewProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onSendDocToGemma(
+                  onSendDocToAssistant(
                     activeDoc,
                     'Review this project documentation for technical gaps, clarify unclear steps, and suggest concrete code examples.'
                   )
@@ -437,7 +437,7 @@ export const DocsView: React.FC<DocsViewProps> = ({
                 className="inline-flex min-h-[40px] lg:min-h-[34px] pointer-coarse:min-h-[40px] items-center gap-1.5 rounded-lg border border-teal-600/30 bg-teal-500/10 px-3 text-xs font-medium text-teal-700 hover:bg-teal-500/20 whitespace-nowrap shrink-0 dark:text-teal-300"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                Review with Gemma
+                Review with AI
               </button>
             </div>
 

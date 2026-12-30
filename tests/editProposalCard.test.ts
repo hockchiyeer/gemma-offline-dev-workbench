@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ConfirmProvider } from '../src/components/ConfirmDialog.tsx';
 import { DiffView } from '../src/components/DiffView.tsx';
-import { GemmaAssistantPane } from '../src/components/GemmaAssistantPane.tsx';
+import { AssistantPane } from '../src/components/AssistantPane.tsx';
 import { EditProposalCard } from '../src/components/EditProposalCard.tsx';
 import { applyHunks, compareSyntax, diffLines, diffStats, hashText, planHunks } from '../src/lib/editEngine.ts';
 import { buildProposalFromReply, canUndo, findFailedHunks } from '../src/lib/editProposal.ts';
@@ -171,14 +171,14 @@ test('card: format problems and follow-up attempts are surfaced, with a repair b
   });
   assert.ok(withIssue.includes('Follow-up attempt 1'));
   assert.ok(withIssue.includes('may have been cut off'));
-  assert.ok(withIssue.includes('Ask Gemma to fix'));
+  assert.ok(withIssue.includes('Ask the model to fix'));
 
   const clean = render(proposal([target()]), [snippet()], { onRepair: noop });
-  assert.ok(!clean.includes('Ask Gemma to fix'));
+  assert.ok(!clean.includes('Ask the model to fix'));
 
   const failing = render(proposal([target({ hunks: [{ id: 'h1', search: 'zzz\nyyy', replace: 'x' }] })]), [snippet()], { onRepair: noop });
-  assert.ok(failing.includes('Ask Gemma to fix the failed change'));
-  assert.ok(!render(proposal([target({ hunks: [{ id: 'h1', search: 'zzz\nyyy', replace: 'x' }] })])).includes('Ask Gemma to fix'), 'no button without a handler');
+  assert.ok(failing.includes('Ask the model to fix the failed change'));
+  assert.ok(!render(proposal([target({ hunks: [{ id: 'h1', search: 'zzz\nyyy', replace: 'x' }] })])).includes('Ask the model to fix'), 'no button without a handler');
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -256,7 +256,7 @@ const renderPane = (messages: ChatMessage[], extraProps: Record<string, unknown>
     React.createElement(
       ConfirmProvider,
       null,
-      React.createElement(GemmaAssistantPane, {
+      React.createElement(AssistantPane, {
         sessions: [{ id: 'chat-1', projectId: 'p', title: 'Edit chat', createdAt: 1, updatedAt: 2, messages }],
         activeSessionId: 'chat-1',
         onSelectSession: noop,

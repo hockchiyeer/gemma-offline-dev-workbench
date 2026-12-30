@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { test } from 'node:test';
 import type { AddressInfo } from 'node:net';
-import { THINKING_TOKEN_HEADROOM, streamLocalGemmaChat, thinkingHeadroom } from '../src/lib/gemmaClient.ts';
+import { THINKING_TOKEN_HEADROOM, streamLocalChat, thinkingHeadroom } from '../src/lib/llmClient.ts';
 import { DEFAULT_RUNTIME_CONFIG, sanitizeRuntimeConfig } from '../src/lib/db.ts';
 import type { LocalRuntimeConfig } from '../src/types/vault.ts';
 
@@ -36,7 +36,7 @@ const cfg = (baseUrl: string, reasoning?: 'auto' | 'off'): LocalRuntimeConfig =>
 });
 
 const run = (config: LocalRuntimeConfig) =>
-  streamLocalGemmaChat({
+  streamLocalChat({
     config,
     messages: [{ role: 'user', content: 'hi' }],
     signal: new AbortController().signal,

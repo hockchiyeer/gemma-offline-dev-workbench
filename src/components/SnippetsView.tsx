@@ -44,7 +44,7 @@ interface SnippetsViewProps {
   mobileOpenNonce?: number;
   onSaveSnippet: (snippet: CodeSnippet) => void | Promise<void>;
   onDeleteSnippet: (id: string) => Promise<void>;
-  onSendToGemma: (
+  onSendToAssistant: (
     snippet: CodeSnippet,
     actionPrompt: string,
     actionKind?: SnippetActionKind
@@ -61,7 +61,7 @@ export const SnippetsView: React.FC<SnippetsViewProps> = ({
   mobileOpenNonce,
   onSaveSnippet,
   onDeleteSnippet,
-  onSendToGemma,
+  onSendToAssistant,
   onMobileDetailChange,
 }) => {
   const confirm = useConfirm();
@@ -696,7 +696,7 @@ export const SnippetsView: React.FC<SnippetsViewProps> = ({
                   {
                     kind: 'edit' as SnippetActionKind,
                     label: 'Edit…',
-                    title: 'Describe a change; Gemma proposes small edits you review, accept per change, then apply or save as a new version',
+                    title: 'Describe a change; The model proposes small edits you review, accept per change, then apply or save as a new version',
                     prompt: 'Make this change: ',
                   },
                   {
@@ -709,7 +709,7 @@ export const SnippetsView: React.FC<SnippetsViewProps> = ({
                   <button
                     key={action.label}
                     type="button"
-                    onClick={() => onSendToGemma(activeSnippet, action.prompt, action.kind)}
+                    onClick={() => onSendToAssistant(activeSnippet, action.prompt, action.kind)}
                     title={action.title}
                     className="inline-flex min-h-[40px] lg:min-h-[34px] pointer-coarse:min-h-[40px] items-center gap-1 rounded-lg border border-teal-600/30 bg-teal-500/10 px-2.5 text-xs font-medium text-teal-700 transition-colors hover:bg-teal-500/20 whitespace-nowrap shrink-0 dark:text-teal-300"
                   >

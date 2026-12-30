@@ -7,7 +7,7 @@ import {
   requestBrowserWorkspaceAccess,
   supportsBrowserFolderAccess,
 } from './browserWorkspace';
-import { isLoopbackBaseUrl } from './gemmaClient';
+import { isLoopbackBaseUrl } from './llmClient';
 import {
   probeWorkspaceAvailable,
   WorkspaceConnection,

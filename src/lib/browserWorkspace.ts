@@ -327,7 +327,7 @@ export function clearBrowserWorkspaceCache(): void {
 // ---- scanning & path safety inside BrowserDirHandle / webkitdirectory snapshots ----------------
 
 async function readIgnoreFromHandle(dirHandle: BrowserDirHandle, m: IgnoreMatcher): Promise<void> {
-  for (const name of ['.gitignore', '.gemmaignore']) {
+  for (const name of ['.gitignore', '.gemmaignore', '.localvaultignore']) {
     try {
       const fh = await dirHandle.getFileHandle(name);
       const file = await fh.getFile();
@@ -490,7 +490,7 @@ async function scanBrowserFileSnapshot(
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const slash = rel.lastIndexOf('/');
     const base = slash >= 0 ? rel.slice(slash + 1) : rel;
-    if (base !== '.gitignore' && base !== '.gemmaignore') continue;
+    if (base !== '.gitignore' && base !== '.gemmaignore' && base !== '.localvaultignore') continue;
     const dir = slash >= 0 ? rel.slice(0, slash) : '';
     if (dir && isDeniedPath(dir)) continue;
     if (file.size >= 200_000) continue;

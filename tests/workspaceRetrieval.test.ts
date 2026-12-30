@@ -27,7 +27,7 @@ export const QUESTIONS: Array<[string, string[]]> = [
   ['summarize old chat turns when history is too long', ['src/lib/compaction.ts']],
   ['encrypt the vault with a passphrase', ['src/lib/crypto.ts']],
   ['save snippets and chat sessions to IndexedDB', ['src/lib/db.ts']],
-  ['stream chat completions from Ollama and read reasoning tokens', ['src/lib/gemmaClient.ts']],
+  ['stream chat completions from Ollama and read reasoning tokens', ['src/lib/llmClient.ts']],
   ['install Ollama and pull a model in a setup job', ['server/ollamaSetup.ts']],
   ['reject requests with an unexpected Host header DNS rebinding', ['server.ts']],
   ['gitignore pattern matching rules', ['src/lib/workspaceCore.ts']],

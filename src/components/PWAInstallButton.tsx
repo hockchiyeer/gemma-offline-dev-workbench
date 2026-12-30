@@ -63,7 +63,7 @@ export const PWAInstallButton: React.FC = () => {
                   id="ios-install-title"
                   className="text-base font-semibold text-slate-900 dark:text-slate-100"
                 >
-                  Install GemmaVault Offline
+                  Install LocalVault Offline
                 </h3>
                 <button
                   ref={closeBtnRef}

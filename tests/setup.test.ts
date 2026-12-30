@@ -8,7 +8,7 @@ import {
   appendDirToPathValue,
   createSetupManager,
   ensureOllamaOnPath,
-  isAllowedGemmaTag,
+  isAllowedModelTag,
   isDirInPath,
   isExpectedOllamaSignerSubject,
   pullModel,
@@ -65,7 +65,7 @@ test('recommendModel stays conservative by RAM', () => {
 
 test('only Gemma-family tags are accepted', () => {
   for (const ok of ['gemma4:e4b', 'gemma3:12b', 'codegemma:7b', 'gemma3n:e4b', 'qwen3.5:4b', 'deepseek-r1:1.5b', 'deepseek-coder:6.7b', 'ministral-3:3b', 'mistral:7b']) {
-    assert.equal(isAllowedGemmaTag(ok), true, ok);
+    assert.equal(isAllowedModelTag(ok), true, ok);
   }
   for (const bad of [
     'llama3:8b',
@@ -78,7 +78,7 @@ test('only Gemma-family tags are accepted', () => {
     5,
     undefined,
   ]) {
-    assert.equal(isAllowedGemmaTag(bad), false, String(bad));
+    assert.equal(isAllowedModelTag(bad), false, String(bad));
   }
 });
 
@@ -142,12 +142,12 @@ test('setup API: guarded by header and disabled when exposed beyond loopback', a
       });
       const ok = await fetch(`${base}/api/setup/start`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-GemmaVault-Setup': '1' },
+        headers: { 'Content-Type': 'application/json', 'X-LocalVault-Setup': '1' },
         body: JSON.stringify({ model: 'gemma4:e2b' }),
       });
       const bad = await fetch(`${base}/api/setup/start`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-GemmaVault-Setup': '1' },
+        headers: { 'Content-Type': 'application/json', 'X-LocalVault-Setup': '1' },
         body: JSON.stringify({ model: 'llama3:8b' }),
       });
       return [noHeader.status, ok.status, bad.status];

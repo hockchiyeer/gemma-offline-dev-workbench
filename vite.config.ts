@@ -48,10 +48,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'GemmaVault — Offline Local Gemma Coding Workbench',
-          short_name: 'GemmaVault',
+          name: 'LocalVault — Offline Local AI Coding Workbench',
+          short_name: 'LocalVault',
           description:
-            'Offline self-sustaining AI coding workbench powered by locally installed Google Gemma models with an encrypted local database for snippets and documentation.',
+            'Offline self-sustaining AI coding workbench powered by locally installed open-weight models with an encrypted local database for snippets and documentation.',
           categories: ['developer', 'productivity', 'utilities'],
           orientation: 'any',
           lang: 'en',

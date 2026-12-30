@@ -322,14 +322,14 @@ LIMIT 25;`,
     {
       id: 'doc-gemma-setup',
       projectId: 'proj-core',
-      title: 'Running Local Google Gemma Models Offline',
+      title: 'Running Local AI Models Offline',
       category: 'runbook',
       pinned: true,
-      content: `# Running Local Google Gemma Models Offline
+      content: `# Running Local AI Models Offline
 
-GemmaVault connects directly to locally installed **Google Gemma** open-weight models on your machine with zero cloud API keys or paid subscriptions.
+LocalVault connects directly to locally installed **open-weight** open-weight models on your machine with zero cloud API keys or paid subscriptions.
 
-## Recommended Free Google Gemma Models
+## Recommended Free Local Models
 
 | Model Tag | Best For | Memory Needed |
 | --- | --- | --- |
@@ -343,10 +343,10 @@ GemmaVault connects directly to locally installed **Google Gemma** open-weight m
 
 ## Option 1: Ollama (Recommended)
 
-Install Ollama and a Gemma model once, then run completely offline. This command is safe to re-run; it skips anything already installed:
+Install Ollama and the local models once, then run completely offline. This command is safe to re-run; it skips anything already installed:
 
 \`\`\`bash
-npm run setup:gemma
+npm run setup:models
 \`\`\`
 
 > Tip: the status bar under the header shows whether the local LLM is up. Do not run \`ollama serve\` if Ollama is already running; the status bar and the terminal both tell you.
@@ -395,15 +395,15 @@ All snippets, project documentation, and AI chat sessions remain strictly inside
     {
       id: 'chat-welcome',
       projectId: 'proj-core',
-      title: 'Local Gemma Coding Session',
+      title: 'Local AI Coding Session',
       messages: [
         {
           id: 'msg-intro',
           role: 'assistant',
-          model: 'Gemma Local Workspace',
+          model: 'Local Model Workspace',
           createdAt: now - 3600000,
           content:
-            'Ready to assist offline with your locally installed **Google Gemma** model.\n\n- Click **Scan Local** in the model bar to auto-detect `gemma4`, `gemma3n`, `gemma3`, `gemma2`, or `codegemma` running via Ollama or llama.cpp.\n- Attach any code snippet or Markdown doc from your encrypted local vault to ground Gemma in your project context.\n- Every code block Gemma produces can be copied or saved straight into your **Snippets** database.',
+            'Ready to assist offline with your locally installed **open-weight** model.\n\n- Click **Scan Local** in the model bar to auto-detect `gemma4`, `gemma3n`, `gemma3`, `gemma2`, or `codegemma` running via Ollama or llama.cpp.\n- Attach any code snippet or Markdown doc from your encrypted local vault to ground Gemma in your project context.\n- Every code block Gemma produces can be copied or saved straight into your **Snippets** database.',
         },
       ],
       createdAt: now - 3600000,
@@ -446,7 +446,7 @@ function openDB(): Promise<IDBDatabase> {
     request.onblocked = () => {
       cachedDbPromise = null;
       reject(
-        new Error('Local database upgrade is blocked by another open GemmaVault tab. Close other tabs and retry.')
+        new Error('Local database upgrade is blocked by another open LocalVault tab. Close other tabs and retry.')
       );
     };
 
@@ -684,7 +684,7 @@ export async function loadWorkspaceData(key: CryptoKey | null): Promise<Decrypte
 
 /**
  * Defense in depth: never let a record reach IndexedDB in plaintext while the vault is
- * encrypted. A late write (e.g. a Gemma stream finishing after auto-lock) arrives with
+ * encrypted. A late write (e.g. a model stream finishing after auto-lock) arrives with
  * key === null; without this guard it would silently be stored unencrypted.
  */
 async function assertWritable(key: CryptoKey | null): Promise<void> {

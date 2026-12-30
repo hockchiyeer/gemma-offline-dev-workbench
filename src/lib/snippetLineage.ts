@@ -37,7 +37,7 @@ export function formatActionLabel(kind?: SnippetActionKind): string {
 
 /**
  * Extracts all non-empty fenced code blocks (```lang ... ``` or ~~~lang ... ~~~)
- * from a Markdown response produced by a local Gemma model.
+ * from a Markdown response produced by a local model.
  */
 export function extractFencedCodeBlocks(markdown: string): ExtractedCodeBlock[] {
   if (!markdown) return [];
@@ -86,7 +86,7 @@ export function extractFencedCodeBlocks(markdown: string): ExtractedCodeBlock[] 
 }
 
 /**
- * Whether a finished Gemma reply should be saved automatically as child snippets.
+ * Whether a finished model reply should be saved automatically as child snippets.
  * "Explain" replies typically quote illustrative fragments while explaining rather than
  * producing a new refined version of the code; those fragments can still be saved via
  * the code block's Save Snippet button.
@@ -147,7 +147,7 @@ export function createChildSnippets({
 
   const nextVersion = (parent.version ?? 1) + 1;
   const actionLabel = formatActionLabel(actionKind);
-  const actionTag = actionKind === 'chat' ? 'gemma-ai' : actionKind;
+  const actionTag = actionKind === 'chat' ? 'ai-chat' : actionKind;
   const cleanTags = Array.from(new Set([...(parent.tags || []), actionTag]));
   const timestampText = new Date(now).toISOString();
   const promptSummary = prompt.trim().replace(/\s+/g, ' ').slice(0, 220);
@@ -545,7 +545,7 @@ export function createSessionSnippetGroup({
     };
   }
 
-  const rootTitle = session.title.trim() || 'Gemma AI Chat';
+  const rootTitle = session.title.trim() || 'AI Chat';
   const rootCreated = !stats.existingRoot;
   const root: CodeSnippet = stats.existingRoot
     ? { ...stats.existingRoot, updatedAt: now }
@@ -559,7 +559,7 @@ export function createSessionSnippetGroup({
         code: [
           `# ${rootTitle}`,
           '',
-          `Saved code snippets extracted from Gemma AI chat session "${rootTitle}".`,
+          `Saved code snippets extracted from AI chat session "${rootTitle}".`,
           '',
           ...stats.entries.map((e, idx) => {
             const lineCount = e.block.code.split('\n').length;
@@ -573,7 +573,7 @@ export function createSessionSnippetGroup({
           }),
         ].join('\n'),
         notes: [
-          `Parent group node for Gemma AI chat "${rootTitle}".`,
+          `Parent group node for AI chat "${rootTitle}".`,
           `Session ID: ${session.id}`,
           `Captured: ${new Date(now).toISOString()}`,
         ].join('\n'),
@@ -602,7 +602,7 @@ export function createSessionSnippetGroup({
     const title = `${seqNum}/${totalInSession} · ${entry.block.language.toUpperCase()}${versionTag} · ${firstLine}`;
     const resolvedModel = entry.model || model;
     const noteLines = [
-      `Saved from Gemma AI chat "${root.title}"${versionTag} (snippet ${seqNum} of ${totalInSession})`,
+      `Saved from AI chat "${root.title}"${versionTag} (snippet ${seqNum} of ${totalInSession})`,
       resolvedModel ? `Model: ${resolvedModel}` : '',
       `Captured: ${new Date(now).toISOString()}`,
       promptSummary ? `Prompt: ${promptSummary}` : '',
@@ -622,7 +622,7 @@ export function createSessionSnippetGroup({
       language: entry.block.language,
       code: entry.block.code,
       notes: noteLines.join('\n'),
-      tags: ['gemma', 'gemma-ai'],
+      tags: ['ai-chat'],
       favorite: false,
       createdAt: now + 1 + i,
       updatedAt: now + 1 + i,

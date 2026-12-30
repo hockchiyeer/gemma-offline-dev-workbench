@@ -7,9 +7,9 @@ import { pipeline } from 'node:stream/promises';
 
 /**
  * Automatic local-AI bootstrap: install Ollama (Windows: signed installer, per-user, no admin),
- * start it, and pull a Google Gemma model. Shared by the server (/api/setup/*) and the
- * `npm run setup:gemma` CLI. Nothing here ever contacts a paid/cloud AI service: the only
- * network traffic is downloading the official Ollama installer and the Gemma weights.
+ * start it, and pull local models. Shared by the server (/api/setup/*) and the
+ * `npm run setup:models` CLI. Nothing here ever contacts a paid/cloud AI service: the only
+ * network traffic is downloading the official Ollama installer and the model weights.
  */
 
 export const OLLAMA_BASE = 'http://127.0.0.1:11434';
@@ -23,7 +23,7 @@ const INSTALLER_HOST_ALLOWLIST = [/(^|\.)ollama\.com$/, /(^|\.)github\.com$/, /(
  */
 const MODEL_TAG_RE =
   /^(?:[a-z0-9]*gemma[a-z0-9]*|qwen[a-z0-9.-]*|deepseek[a-z0-9.-]*|mistral|ministral[a-z0-9.-]*):[a-z0-9._-]{1,32}$/;
-export function isAllowedGemmaTag(tag: unknown): tag is string {
+export function isAllowedModelTag(tag: unknown): tag is string {
   return typeof tag === 'string' && tag.length <= 48 && MODEL_TAG_RE.test(tag) && !tag.includes('cloud');
 }
 
@@ -35,9 +35,9 @@ export function recommendModel(totalMemBytes: number): string {
 
 /**
  * Models installed by first-time setup: Gemma (primary) plus small CPU-friendly Qwen, Mistral and
- * DeepSeek builds. GEMMAVAULT_MODELS="tag,tag" overrides the list; the first tag is the primary.
+ * DeepSeek builds. LOCALVAULT_MODELS="tag,tag" overrides the list; the first tag is the primary.
  */
-export function recommendModelSet(totalMemBytes: number, override = process.env.GEMMAVAULT_MODELS): string[] {
+export function recommendModelSet(totalMemBytes: number, override = process.env.LOCALVAULT_MODELS): string[] {
   const custom = (override || '').split(',').map((t) => t.trim()).filter(Boolean);
   if (custom.length) return custom;
   const qwen = totalMemBytes / 2 ** 30 < 7 ? 'qwen3.5:2b' : 'qwen3.5:4b';
@@ -196,8 +196,8 @@ function writeWindowsUserPath(nextUserPath: string): boolean {
   return r.status === 0;
 }
 
-const PROFILE_MARKER = '# >>> GemmaVault Ollama PATH >>>';
-const PROFILE_END = '# <<< GemmaVault Ollama PATH <<<';
+const PROFILE_MARKER = '# >>> LocalVault Ollama PATH >>>';
+const PROFILE_END = '# <<< LocalVault Ollama PATH <<<';
 
 function updateShellProfile(profileFile: string, posixDir: string): boolean {
   let content = '';
@@ -613,7 +613,7 @@ export function createSetupManager(deps: SetupDeps = defaultDeps) {
     set({
       phase: 'done',
       message:
-        `${ready} ready. GemmaVault now runs fully offline.` +
+        `${ready} ready. LocalVault now runs fully offline.` +
         (failed.length ? ` Not downloaded: ${failed.join(', ')} (run setup again to retry).` : ''),
       percent: 100,
     });
@@ -643,7 +643,7 @@ export function createSetupManager(deps: SetupDeps = defaultDeps) {
       if (state.running) throw new Error('Setup is already running.');
       const targets = model ? [model] : recommendModelSet(deps.totalMem());
       const tag = targets[0];
-      if (!targets.every(isAllowedGemmaTag)) throw new Error('Only local Gemma, Qwen, DeepSeek or Mistral model tags can be installed.');
+      if (!targets.every(isAllowedModelTag)) throw new Error('Only local Gemma, Qwen, DeepSeek or Mistral model tags can be installed.');
       controller = new AbortController();
       const { signal } = controller;
       state = {

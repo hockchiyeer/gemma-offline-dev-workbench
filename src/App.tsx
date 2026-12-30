@@ -14,8 +14,8 @@ import {
 } from 'lucide-react';
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { DocsView } from './components/DocsView';
-import { GemmaAssistantPane } from './components/GemmaAssistantPane';
-import { LocalGemmaSetupModal } from './components/LocalGemmaSetupModal';
+import { AssistantPane } from './components/AssistantPane';
+import { LocalModelSetupModal } from './components/LocalModelSetupModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RuntimeStatusBar } from './components/RuntimeStatusBar';
 import { SnippetsView } from './components/SnippetsView';
@@ -47,10 +47,10 @@ import {
 } from './lib/db';
 import {
   inspectWebGPU,
-  probeLocalGemmaRuntime,
+  probeLocalRuntime,
   type ProbeResult,
   type WebGPUStatus,
-} from './lib/gemmaClient';
+} from './lib/llmClient';
 import { createSaveQueue } from './lib/saveQueue';
 import { nextDefaultSessionTitle } from './lib/sessionNaming';
 import { mergeSavedSnippetsOnActiveVersion } from './lib/chatVersions';
@@ -179,7 +179,7 @@ function AppShell() {
       const cfg = overrideConfig || workspace?.runtimeConfig || DEFAULT_RUNTIME_CONFIG;
       if (!silent) setProbing(true);
       try {
-        const result = await probeLocalGemmaRuntime(cfg);
+        const result = await probeLocalRuntime(cfg);
         setProbe(result);
         if (result.connected && result.recommendedModel) {
           const hasConfigured = result.models.some((m) => m.id === cfg.selectedModel);
@@ -223,7 +223,7 @@ function AppShell() {
           setWorkspace(data);
           setActiveSessionId(data.sessions[0]?.id || '');
           setSelectedSnippetId(data.snippets[0]?.id || null);
-          const probeRes = await probeLocalGemmaRuntime(data.runtimeConfig);
+          const probeRes = await probeLocalRuntime(data.runtimeConfig);
           if (mounted) setProbe(probeRes);
         }
         const gpuInfo = await inspectWebGPU();
@@ -305,7 +305,7 @@ function AppShell() {
     setSelectedSnippetId(data.snippets[0]?.id || null);
     setLocked(false);
     lastActivityRef.current = Date.now();
-    probeLocalGemmaRuntime(data.runtimeConfig).then(setProbe);
+    probeLocalRuntime(data.runtimeConfig).then(setProbe);
     return true;
   };
 
@@ -374,7 +374,7 @@ function AppShell() {
         parent,
         blocks: [{ code, language, rawLanguage: language }],
         actionKind: actionKind || 'chat',
-        prompt: 'Saved code block from Gemma AI response',
+        prompt: 'Saved code block from AI response',
         model: current?.runtimeConfig.selectedModel,
       });
       setWorkspace((prev) =>
@@ -406,7 +406,7 @@ function AppShell() {
       title: `${language.toUpperCase()} · ${firstLine}`,
       language,
       code,
-      notes: 'Saved directly from GemmaVault workspace.',
+      notes: 'Saved directly from LocalVault workspace.',
       tags: ['gemma'],
       favorite: false,
       createdAt: now,
@@ -663,7 +663,7 @@ function AppShell() {
         {
           id: `msg-${crypto.randomUUID()}`,
           role: 'assistant',
-          model: workspace?.runtimeConfig.selectedModel || 'Gemma Local',
+          model: workspace?.runtimeConfig.selectedModel || 'Local Model',
           createdAt: now,
           content:
             'New local coding session started. Attach any snippet or doc, or ask a question below.',
@@ -719,7 +719,7 @@ function AppShell() {
     await saveQueueRef.current.now(`chat:${id}`, () => removeChatSession(id));
   };
 
-  const handleSendToGemma = (
+  const handleSendToAssistant = (
     snippet: CodeSnippet,
     actionPrompt: string,
     actionKind?: SnippetActionKind
@@ -746,7 +746,7 @@ function AppShell() {
     setSnippetOpenNonce((n) => n + 1);
   };
 
-  const handleSendDocToGemma = (doc: DocPage, actionPrompt: string) => {
+  const handleSendDocToAssistant = (doc: DocPage, actionPrompt: string) => {
     setQueuedPrompt({
       prompt: actionPrompt,
       attachments: [{ kind: 'doc', id: doc.id, title: doc.title }],
@@ -897,7 +897,7 @@ function AppShell() {
             Local database unavailable
           </h1>
           <p className="mt-2 leading-relaxed">
-            GemmaVault stores everything in this browser's IndexedDB and cannot start without it.
+            LocalVault stores everything in this browser's IndexedDB and cannot start without it.
             Private/incognito windows, blocked site data, or a full disk are the usual causes.
           </p>
           <p className="mt-2 break-words font-mono text-xs text-rose-700 dark:text-rose-400">
@@ -943,7 +943,7 @@ function AppShell() {
           onClick={() => setActiveTab('assistant')}
           className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 sm:text-lg dark:text-white"
         >
-          GemmaVault
+          LocalVault
         </button>
 
         <nav aria-label="Primary sections" className="hidden items-center gap-6 md:flex">
@@ -1073,7 +1073,7 @@ function AppShell() {
             aria-valuetext={`${generatingStatus.label} ${generatingStatus.waitSeconds}s`}
             className="mt-1 h-1 w-full overflow-hidden rounded-full bg-teal-200/80 dark:bg-teal-900/60"
           >
-            <div className="gemma-progress-bar h-full w-1/3 rounded-full bg-teal-600 dark:bg-teal-400" />
+            <div className="model-progress-bar h-full w-1/3 rounded-full bg-teal-600 dark:bg-teal-400" />
           </div>
         </div>
       )}
@@ -1193,7 +1193,7 @@ function AppShell() {
 
           <div className="min-h-0 flex-1 overflow-hidden">
             <div className={activeTab === 'assistant' ? 'h-full' : 'hidden'}>
-              <GemmaAssistantPane
+              <AssistantPane
                 sessions={workspace.sessions}
                 activeSessionId={activeSessionId}
                 onSelectSession={setActiveSessionId}
@@ -1230,7 +1230,7 @@ function AppShell() {
                 mobileOpenNonce={snippetOpenNonce}
                 onSaveSnippet={handleSaveSnippet}
                 onDeleteSnippet={handleDeleteSnippet}
-                onSendToGemma={handleSendToGemma}
+                onSendToAssistant={handleSendToAssistant}
                 onMobileDetailChange={setMobileDetailActive}
               />
             )}
@@ -1243,7 +1243,7 @@ function AppShell() {
                 onSaveDoc={handleSaveDoc}
                 onDeleteDoc={handleDeleteDoc}
                 onSaveSnippetFromCode={handleSaveSnippetFromCode}
-                onSendDocToGemma={handleSendDocToGemma}
+                onSendDocToAssistant={handleSendDocToAssistant}
                 onMobileDetailChange={setMobileDetailActive}
               />
             )}
@@ -1296,8 +1296,8 @@ function AppShell() {
         })}
       </nav>
 
-      {/* Local Gemma Model Configuration Modal */}
-      <LocalGemmaSetupModal
+      {/* Local model configuration Modal */}
+      <LocalModelSetupModal
         isOpen={runtimeModalOpen}
         onClose={() => setRuntimeModalOpen(false)}
         config={workspace.runtimeConfig}

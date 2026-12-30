@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { test } from 'node:test';
 import type { AddressInfo } from 'node:net';
-import { keepAliveValue, streamLocalGemmaChat } from '../src/lib/gemmaClient.ts';
+import { keepAliveValue, streamLocalChat } from '../src/lib/llmClient.ts';
 import {
   COMPACTION_SYSTEM_PROMPT,
   chunkForSummary,
@@ -55,7 +55,7 @@ const cfg = (baseUrl: string, over: Partial<LocalRuntimeConfig> = {}): LocalRunt
 const run = (config: LocalRuntimeConfig) => {
   let stats: GenerationStats | undefined;
   let calls = 0;
-  const promise = streamLocalGemmaChat({
+  const promise = streamLocalChat({
     config,
     messages: [{ role: 'user', content: 'hi' }],
     signal: new AbortController().signal,

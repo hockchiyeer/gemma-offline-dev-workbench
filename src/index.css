@@ -57,7 +57,7 @@
   background: rgba(148, 163, 184, 0.48);
 }
 
-@keyframes gemma-progress-indeterminate {
+@keyframes model-progress-indeterminate {
   0% {
     transform: translateX(-100%);
   }
@@ -66,8 +66,8 @@
   }
 }
 
-.gemma-progress-bar {
-  animation: gemma-progress-indeterminate 1.4s ease-in-out infinite;
+.model-progress-bar {
+  animation: model-progress-indeterminate 1.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -6,7 +6,7 @@ import React, { act, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ConfirmProvider } from '../src/components/ConfirmDialog.tsx';
-import { GemmaAssistantPane } from '../src/components/GemmaAssistantPane.tsx';
+import { AssistantPane } from '../src/components/AssistantPane.tsx';
 import { BACKGROUND_NOTE, GenerationProgress, phaseLabel, type GenerationPhase } from '../src/components/GenerationProgress.tsx';
 import { KeepAlive } from '../src/components/KeepAlive.tsx';
 import { NavActivityDot } from '../src/components/NavActivityDot.tsx';
@@ -77,10 +77,10 @@ test('GenerationProgress: the compact line and the top bar are lighter, and the 
 test('NavActivityDot: pulsing while working, solid when finished, each with a screen-reader label', () => {
   const working = ssr(React.createElement(NavActivityDot, { state: 'working' }));
   assert.ok(working.includes('animate-ping') && working.includes('motion-reduce:animate-none'));
-  assert.match(working, /Gemma is working in the background/);
+  assert.match(working, /The model is working in the background/);
   const ready = ssr(React.createElement(NavActivityDot, { state: 'ready' }));
   assert.ok(!ready.includes('animate-ping'));
-  assert.match(ready, /Gemma finished answering/);
+  assert.match(ready, /The model finished answering/);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -296,7 +296,7 @@ async function mountPane(keepMounted: boolean): Promise<Harness> {
       status = s;
       calls.push(s !== null);
     }, []);
-    const pane = React.createElement(GemmaAssistantPane, {
+    const pane = React.createElement(AssistantPane, {
       sessions,
       activeSessionId: 'chat-1',
       onSelectSession: () => {},
@@ -350,7 +350,7 @@ async function waitUntil(cond: () => boolean, what: string, ms = 6000) {
     await settle(25);
   }
 }
-const sendButton = (c: HTMLElement) => c.querySelector('button[aria-label="Send prompt to local Gemma"]') as HTMLButtonElement | null;
+const sendButton = (c: HTMLElement) => c.querySelector('button[aria-label="Send prompt to the local model"]') as HTMLButtonElement | null;
 const statusBar = (c: HTMLElement) => c.querySelector('[data-testid="generation-progress-bar"]') as HTMLElement | null;
 const replyStored = (h: Harness) => h.sessions()[0].messages.some((m) => m.role === 'assistant' && m.content.includes(FINAL_TEXT));
 

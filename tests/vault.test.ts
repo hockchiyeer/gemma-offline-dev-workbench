@@ -12,12 +12,12 @@ import {
 import { parseBackupFile, sanitizeRuntimeConfig } from '../src/lib/db.ts';
 import {
   THINKING_TOKEN_HEADROOM,
-  buildGemmaMessages,
+  buildChatMessages,
   classifyAndRankModel,
   isLoopbackBaseUrl,
   parseParamBillions,
   pickRecommendedModel,
-} from '../src/lib/gemmaClient.ts';
+} from '../src/lib/llmClient.ts';
 import { createSaveQueue } from '../src/lib/saveQueue.ts';
 import { analyzeCodeLocally, normalizeLanguage, tokenizeLine } from '../src/lib/syntax.ts';
 import { sanitizeMarkdownHref } from '../src/components/MarkdownRenderer.tsx';
@@ -104,7 +104,7 @@ test('Loopback URL validator blocks remote and credentialed URLs', () => {
 
 test('Context budget builder supports token-window options and trims oversized attachments', () => {
   const bigCode = 'x'.repeat(20_000);
-  const built = buildGemmaMessages(
+  const built = buildChatMessages(
     'You are a local coder.',
     [
       { id: '1', role: 'user', content: 'a'.repeat(12_000), createdAt: 1 },
@@ -127,7 +127,7 @@ test('Context budget builder supports token-window options and trims oversized a
 
   // Reserving reply + thinking headroom on an 8192 window keeps system prompt + latest user turn
   // while skipping stale empty assistant placeholders.
-  const withThinkingReserve = buildGemmaMessages(
+  const withThinkingReserve = buildChatMessages(
     'System instruction.',
     [
       { id: '1', role: 'user', content: 'old question '.repeat(600), createdAt: 1 },
@@ -273,6 +273,6 @@ test('ranks Qwen, DeepSeek and Mistral, and never auto-selects cloud or embeddin
 });
 
 test('the model is told its real tag', async () => {
-  const { withModelName } = await import('../src/lib/gemmaClient.ts');
+  const { withModelName } = await import('../src/lib/llmClient.ts');
   assert.match(withModelName('Base.', 'ministral-3:3b'), /^Base\.[\s\S]*"ministral-3:3b"/);
 });

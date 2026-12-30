@@ -3,6 +3,6 @@
 set -e
 cd "$(dirname "$0")"
 [ -d node_modules ] || npm install
-npm run setup:gemma
+npm run setup:models
 npm run build
 npm start
