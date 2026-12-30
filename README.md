@@ -19,13 +19,25 @@ Pick the row that matches your situation. Every command below is safe to re-run:
 
 | Situation | What to run |
 | --- | --- |
-| **First time, Windows** | Double-click `setup-and-start.bat`. It installs npm packages, sets up Ollama + a Gemma model, builds, starts the server and opens the browser. |
-| **First time, macOS / Linux** | Install Ollama yourself (the setup script prints the exact command), then:<br>`npm install` → `npm run setup:models` → `npm run build` → `npm start` |
-| **Every later run** | `npm start` (then open <http://localhost:3000>). Ollama and the model are already installed, so no setup is needed. `npm start` rebuilds `dist/` automatically when the sources are newer than the last build. |
-| **Developing the app** | `npm run dev` (hot reload) instead of build + start. |
+| **First time, Windows** | Double-click `setup-and-start.bat`. It installs npm packages, sets up Ollama and any missing models (Gemma, Qwen, Mistral, DeepSeek), builds, starts the server and opens the browser. |
+| **First time, macOS / Linux** | Install Ollama yourself (the setup script prints the exact command), then run `sh setup-and-start.sh`, or:<br>`npm install` → `npm run setup:models` → `npm run build` → `npm start` |
+| **Every later run** | `npm start` (then open <http://localhost:3000>). It never downloads models. `npm start` rebuilds `dist/` automatically when the sources are newer than the last build. |
+| **Developing the app** | `npm run dev` (hot reload) instead of build + start. It first downloads any missing models. |
 | **Just check, change nothing** | `npm run setup:models -- --check` |
 
 Node 20+ is required. Setup downloads Ollama and the model once; after that the app runs fully offline.
+
+### What each command does
+
+| Command | Sets up missing models | Rebuilds the app |
+| --- | --- | --- |
+| `npm run dev` | Yes | Not needed, it runs from source |
+| `setup-and-start.bat` / `setup-and-start.sh` | Yes | Yes, every time |
+| `npm start` | No | Only if source files look newer than the last build |
+
+- **No automatic upgrades.** Setup pulls a fixed list of tags and skips those you already have. It does not move to newer model families or refresh an updated tag. To refresh one, run for example `ollama pull qwen3.5:4b`.
+- **After copying in files from a zip**, run `npm run build` before `npm start`. Extracted files can keep older timestamps, so the change may go unnoticed.
+- **Browser still shows the old screen?** The app's service worker may be serving a cached copy. Press Ctrl+F5. If that fails, open DevTools → Application, unregister the service worker and delete Cache storage. Do not clear site data or IndexedDB, which hold your vault.
 
 ## `npm audit` reports 4 moderate vulnerabilities
 
@@ -69,7 +81,7 @@ The web page loading only proves the *web server* is up. Two places tell you abo
 | Line | Meaning | What to do |
 | --- | --- | --- |
 | `Local LLM: UP - Ollama is running with: gemma4:e4b. Nothing to download or start.` | Ready. | Nothing. |
-| `Local LLM: UP, but no Gemma model installed.` | Ollama runs, no Gemma model. | `npm run setup:models` |
+| `Local LLM: UP, but no supported model installed.` | Ollama runs, no supported model. | `npm run setup:models` |
 | `Local LLM: DOWN - Ollama is installed but not running.` | Installed, stopped. | Start the Ollama app, or `npm run setup:models`. |
 | `Local LLM: DOWN - Ollama is not installed.` | Not installed. | `npm run setup:models` (Windows), or install Ollama first (macOS/Linux). |
 
@@ -79,7 +91,7 @@ The web page loading only proves the *web server* is up. Two places tell you abo
 | --- | --- | --- |
 | Checking local LLM… | grey, spinner | First check in progress. |
 | **Local LLM ready** | green, tick | Shows the model that will answer and the Ollama version, e.g. `gemma4:e4b · Ollama v0.12.3 · 1 model`. |
-| Ollama is running — no Gemma model | amber, warning | Runtime is up but chat will fail; install a model. |
+| Ollama is running — no supported model | amber, warning | Runtime is up but chat will fail; install a model. |
 | Starting local LLM… / Installing Ollama… / Downloading model… NN% | blue, spinner | Auto-setup is working; chat is unavailable until it finishes. |
 | Local LLM is down | red, cross | The web app is running, but nothing answers at the configured URL (or Ollama is installed but stopped). |
 | Local LLM not installed | red, cross | The web app is running, but Ollama is not installed. |
@@ -88,7 +100,7 @@ The bar re-checks every 15 s while healthy, every 5 s while down, and every 1.5 
 
 ## Qwen, DeepSeek and Mistral on an older CPU-only laptop
 
-These run through the same Ollama install. Gemma is still the default; pick another with `npm run setup:models -- --model <tag>` (the script name is unchanged), then select it in Runtime settings.
+These run through the same Ollama install. Setup installs the set listed below; add any other tag with `npm run setup:models -- --model <tag>`, then select it in Runtime settings.
 
 | Laptop RAM | Try first | Alternatives | Download (approx.) |
 | --- | --- | --- | --- |
@@ -108,11 +120,11 @@ Notes: update Ollama first, since newer models need a recent version. Set **Reas
 | Mistral (`ministral-3:3b`) | 3 GB |
 | DeepSeek (`deepseek-r1:1.5b`) | 1.1 GB |
 
-To choose your own list, set `LOCALVAULT_MODELS` before setup, for example `set LOCALVAULT_MODELS=gemma4:e4b,qwen3.5:4b` in Windows Command Prompt. `--model <tag>` installs only that one. `npm start` never downloads. This section replaces the single-model behaviour described below.
+To choose your own list, set `LOCALVAULT_MODELS` before setup, for example `set LOCALVAULT_MODELS=gemma4:e4b,qwen3.5:4b` in Windows Command Prompt. `--model <tag>` installs only that one. `npm start` never downloads.
 
 ## What `setup:models` does (and does not) download
 
-`npm run setup:models` (also run by `setup-and-start.bat`, and by **Runtime settings → Auto-setup Gemma** in the app) checks before it acts, in this order:
+`npm run setup:models` (also run by `setup-and-start.bat`, and by **Runtime settings → Auto-setup models** in the app) checks before it acts, in this order:
 
 1. **Ollama present or running?** If yes, the installer is **not** downloaded. The installer is fetched only on Windows, and only when Ollama is neither found nor responding. It is the official `OllamaSetup.exe`, must carry a valid digital signature issued to Ollama (`CN=Ollama` / `O=Ollama`), and installs silently for the current user (no admin prompt). macOS/Linux get exact manual instructions instead (they need sudo/Homebrew).
 2. **Service running?** If not, it is started. Ollama's folder is added to the Windows User `PATH` and existing shell profiles (`.bashrc`, `.bash_profile`, `.zshrc`, `.profile`) if missing.
@@ -120,11 +132,11 @@ To choose your own list, set `LOCALVAULT_MODELS` before setup, for example `set 
 
 It first prints a status line (for example `Ollama installed (on PATH) · service running · models: gemma4:e4b`), which is your confirmation of what it found.
 
-**Which model.** It targets one picked from your RAM: `gemma4:e2b` under 7 GB, otherwise `gemma4:e4b`. Larger models are never auto-selected. Choose explicitly with `npm run setup:models -- --model gemma4:26b`. Gemma, Qwen, DeepSeek and Mistral tags are accepted; cloud tags are refused.
+**Which models.** The set in [First-time setup installs four model families](#first-time-setup-installs-four-model-families), sized to your RAM. Install just one with `npm run setup:models -- --model gemma4:26b`. Gemma, Qwen, DeepSeek and Mistral tags are accepted; cloud tags are refused.
 
 **Two cases where a download can still happen**
 
-- You only have a *different* model (say `gemma4:26b`), so the recommended `e4b` is missing and gets pulled as well. Run with `--model <the tag you have>`, or skip setup and just `npm start`: the app auto-selects the best installed Gemma. List what you have with `ollama list`.
+- You only have a *different* model (say `gemma4:26b`), so any recommended model you lack gets pulled as well. Run with `--model <the tag you have>`, or skip setup and just `npm start`: the app auto-selects an installed model, favouring larger and newer ones. List what you have with `ollama list`.
 - You installed it under another tag (bare `ollama pull gemma4` makes `gemma4:latest`). Tags are compared exactly, so `e4b` looks missing. Ollama stores model files by content, so re-pulling the same model should reuse them and finish quickly, but if a large progress bar appears, press Ctrl+C.
 
 If a firewall blocks `ollama.com`, install Ollama manually and run `ollama pull gemma4:e4b`. Auto-setup is disabled when `HOST` exposes the server beyond loopback.
