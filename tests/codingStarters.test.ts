@@ -26,7 +26,7 @@ test('codingStarters covers all categories with unique IDs and accurate filterin
     const items = filterCodingStarters(cat.id, '');
     assert.ok(items.length >= 2, `category ${cat.id} should have multiple choices`);
     if (cat.id === 'testing') {
-      assert.equal(items.length, 18, 'Testing & Debug category should have exactly 18 templates');
+      assert.equal(items.length, 20, 'Testing & Debug category should have exactly 20 templates');
     }
   }
 

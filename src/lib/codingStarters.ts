@@ -148,7 +148,7 @@ export const CODING_STARTERS: CodingStarter[] = [
       'Design a resumable data ingestion pipeline with strict schema validation, idempotent upserts, deduplication, and dead-letter quarantine.',
     keywords: ['etl', 'csv', 'json', 'parquet', 'pipeline', 'validation', 'dedupe'],
   },
-  // Testing & Debug (18 comprehensive templates)
+  // Testing & Debug (comprehensive templates)
   {
     id: 'unit-integration-tests',
     category: 'testing',
@@ -366,6 +366,303 @@ export const CODING_STARTERS: CodingStarter[] = [
     prompt:
       'Design a structured-output LLM workflow with strict JSON schema validation, grounded citations, token budgeting, and deterministic evaluation cases.',
     keywords: ['ai', 'llm', 'rag', 'prompt', 'eval', 'json', 'embeddings', 'agent'],
+  },
+  {
+    id: 'graphql-schema',
+    category: 'apis',
+    label: "GraphQL Schema & Resolvers",
+    stack: "GraphQL · DataLoader",
+    prompt:
+      "Design a GraphQL schema and resolvers with DataLoader batching, field-level authorization, query depth limits, and typed errors.",
+    keywords: ["graphql", "schema"],
+  },
+  {
+    id: 'mcp-server',
+    category: 'apis',
+    label: "Build an MCP Server",
+    stack: "MCP · TypeScript/Python",
+    prompt:
+      "Build a Model Context Protocol server exposing two tools with strict input schemas, least-privilege file access, timeouts, and no shell injection.",
+    keywords: ["mcp", "server"],
+  },
+  {
+    id: 'openapi-contract',
+    category: 'apis',
+    label: "OpenAPI Contract-First API",
+    stack: "OpenAPI · Codegen",
+    prompt:
+      "Write an OpenAPI specification first, then generate typed server and client code with versioning, consistent error responses, and breaking-change checks.",
+    keywords: ["openapi", "contract"],
+  },
+  {
+    id: 'realtime-streaming',
+    category: 'apis',
+    label: "Real-Time Streaming API",
+    stack: "WebSocket · SSE",
+    prompt:
+      "Implement a streaming endpoint using Server-Sent Events or WebSocket with reconnection, resume tokens, heartbeats, and backpressure.",
+    keywords: ["realtime", "streaming"],
+  },
+  {
+    id: 'nextjs-server-components',
+    category: 'frontend',
+    label: "Next.js Server Components",
+    stack: "Next.js · React",
+    prompt:
+      "Build a Next.js App Router page using Server Components and Server Actions with input validation, streaming with Suspense, and correct caching.",
+    keywords: ["nextjs", "server", "components"],
+  },
+  {
+    id: 'react-forms',
+    category: 'frontend',
+    label: "Forms & Client Validation",
+    stack: "React · Zod",
+    prompt:
+      "Build a multi-step React form with schema validation, accessible error messages, draft saving, and double-submit protection.",
+    keywords: ["react", "forms"],
+  },
+  {
+    id: 'responsive-design-system',
+    category: 'frontend',
+    label: "Responsive Design System",
+    stack: "Tailwind · CSS",
+    prompt:
+      "Create reusable UI primitives with design tokens, dark mode, container queries, and mobile-first responsive layouts.",
+    keywords: ["responsive", "design", "system"],
+  },
+  {
+    id: 'vue-angular-component',
+    category: 'frontend',
+    label: "Vue / Angular Component",
+    stack: "Vue · Angular",
+    prompt:
+      "Build a typed data table in Vue Composition API or Angular signals with sorting, filtering, loading, empty, and error states.",
+    keywords: ["vue", "angular", "component"],
+  },
+  {
+    id: 'pwa-offline',
+    category: 'frontend',
+    label: "Offline-First PWA",
+    stack: "Service Worker · IndexedDB",
+    prompt:
+      "Make a web app work offline with a service worker caching strategy, IndexedDB storage, background sync, and safe update prompts.",
+    keywords: ["pwa", "offline"],
+  },
+  {
+    id: 'streaming-chat-ui',
+    category: 'frontend',
+    label: "Streaming AI Chat UI",
+    stack: "React · Streaming",
+    prompt:
+      "Build a chat interface that renders streamed model tokens, supports stop and retry, and sanitizes Markdown output against XSS.",
+    keywords: ["streaming", "chat", "ui"],
+  },
+  {
+    id: 'node-express-service',
+    category: 'backend',
+    label: "Node.js Service",
+    stack: "Node · Express/Fastify",
+    prompt:
+      "Build a production-ready Node.js TypeScript service with validation, centralized errors, health checks, timeouts, and graceful shutdown.",
+    keywords: ["node", "express", "service"],
+  },
+  {
+    id: 'spring-boot-service',
+    category: 'backend',
+    label: "Java Spring Boot Service",
+    stack: "Java · Spring Boot",
+    prompt:
+      "Create a Spring Boot REST service with layered design, bean validation, transactions, virtual threads where suitable, and problem-detail errors.",
+    keywords: ["spring", "boot", "service"],
+  },
+  {
+    id: 'dotnet-api',
+    category: 'backend',
+    label: "C# / .NET Web API",
+    stack: "C# · ASP.NET Core",
+    prompt:
+      "Build an ASP.NET Core minimal API with dependency injection, validation, EF Core access, cancellation tokens, and structured logging.",
+    keywords: ["dotnet", "api"],
+  },
+  {
+    id: 'fastapi-service',
+    category: 'backend',
+    label: "Python FastAPI Service",
+    stack: "FastAPI · Pydantic",
+    prompt:
+      "Build a FastAPI service with Pydantic models, dependency injection, async database access, and background tasks.",
+    keywords: ["fastapi", "service"],
+  },
+  {
+    id: 'queue-event-processing',
+    category: 'backend',
+    label: "Event-Driven Consumer",
+    stack: "Kafka · RabbitMQ",
+    prompt:
+      "Write a message consumer with idempotent processing, ordering guarantees, the outbox pattern, retries, and a dead-letter queue.",
+    keywords: ["queue", "event", "processing"],
+  },
+  {
+    id: 'caching-rate-limiting',
+    category: 'backend',
+    label: "Caching & Rate Limiting",
+    stack: "Redis",
+    prompt:
+      "Add Redis caching and rate limiting with sensible TTLs, cache invalidation, stampede protection, and fallback when Redis is down.",
+    keywords: ["caching", "rate", "limiting"],
+  },
+  {
+    id: 'rag-pipeline',
+    category: 'data',
+    label: "RAG Retrieval Pipeline",
+    stack: "Embeddings · Vector Search",
+    prompt:
+      "Build a retrieval-augmented generation pipeline with chunking, embeddings, hybrid search, source citations, and retrieval quality tests.",
+    keywords: ["rag", "pipeline"],
+  },
+  {
+    id: 'data-modelling',
+    category: 'data',
+    label: "Data Modelling",
+    stack: "SQL · NoSQL",
+    prompt:
+      "Design a data model with keys, constraints, access patterns, and indexing, and justify choosing relational or document storage.",
+    keywords: ["data", "modelling"],
+  },
+  {
+    id: 'pandas-analysis',
+    category: 'data',
+    label: "Data Analysis Script",
+    stack: "Python · pandas/Polars",
+    prompt:
+      "Write a reproducible analysis script that cleans messy tabular data, validates types, summarizes findings, and plots results.",
+    keywords: ["pandas", "analysis"],
+  },
+  {
+    id: 'orm-n-plus-one',
+    category: 'data',
+    label: "ORM & N+1 Fix",
+    stack: "Prisma · Hibernate",
+    prompt:
+      "Find N+1 queries and over-fetching in ORM code, then fix them with eager loading, projections, pagination, and transaction boundaries.",
+    keywords: ["orm", "plus", "one"],
+  },
+  {
+    id: 'verify-ai-code',
+    category: 'testing',
+    label: "Verify AI-Generated Code",
+    stack: "Review · Tests",
+    prompt:
+      "Verify AI-generated code: check that imported packages and APIs really exist, find hidden assumptions, and write tests that would expose wrong behavior.",
+    keywords: ["verify", "ai", "code"],
+  },
+  {
+    id: 'contract-testing',
+    category: 'testing',
+    label: "API Contract Testing",
+    stack: "Pact · Schema",
+    prompt:
+      "Write consumer-driven contract tests that catch breaking API changes between services in the pipeline.",
+    keywords: ["contract", "testing"],
+  },
+  {
+    id: 'kubernetes-deploy',
+    category: 'ops',
+    label: "Kubernetes Deployment",
+    stack: "Kubernetes · Helm",
+    prompt:
+      "Write Kubernetes manifests with probes, resource limits, non-root security context, autoscaling, and safe rolling updates.",
+    keywords: ["kubernetes", "deploy"],
+  },
+  {
+    id: 'terraform-iac',
+    category: 'ops',
+    label: "Infrastructure as Code",
+    stack: "Terraform · Cloud",
+    prompt:
+      "Write modular Terraform with remote state, least-privilege IAM, no hard-coded secrets, and a reviewable plan step.",
+    keywords: ["terraform", "iac"],
+  },
+  {
+    id: 'supply-chain-security',
+    category: 'ops',
+    label: "Dependency & Supply-Chain Audit",
+    stack: "npm · pip · SBOM",
+    prompt:
+      "Triage dependency audit findings, choose safe upgrades or overrides, pin versions, check install scripts, and produce an SBOM.",
+    keywords: ["supply", "chain", "security"],
+  },
+  {
+    id: 'prompt-injection-defense',
+    category: 'ops',
+    label: "Prompt Injection Defense",
+    stack: "LLM · AppSec",
+    prompt:
+      "Threat-model an AI agent that reads untrusted content and add defenses: tool allowlists, human approval, output validation, and secret isolation.",
+    keywords: ["prompt", "injection", "defense"],
+  },
+  {
+    id: 'incident-response',
+    category: 'ops',
+    label: "Incident Runbook",
+    stack: "SRE · Operations",
+    prompt:
+      "Write an incident runbook for a latency spike with triage steps, rollback criteria, communication notes, and a blameless postmortem outline.",
+    keywords: ["incident", "response"],
+  },
+  {
+    id: 'framework-upgrade',
+    category: 'refactoring',
+    label: "Framework Upgrade Plan",
+    stack: "Dependencies · Codemods",
+    prompt:
+      "Plan an incremental major-version framework upgrade with breaking-change inventory, codemods, tests, and a rollback path.",
+    keywords: ["framework", "upgrade"],
+  },
+  {
+    id: 'js-to-typescript',
+    category: 'refactoring',
+    label: "JavaScript to TypeScript",
+    stack: "TypeScript · Strict",
+    prompt:
+      "Convert a JavaScript module to strict TypeScript without changing behavior, removing any types and validating external input.",
+    keywords: ["js", "to", "typescript"],
+  },
+  {
+    id: 'explain-codebase',
+    category: 'refactoring',
+    label: "Explain an Unfamiliar Codebase",
+    stack: "Onboarding · Docs",
+    prompt:
+      "Explain the attached code: entry points, data flow, key dependencies, risks, and where to make a change safely.",
+    keywords: ["explain", "codebase"],
+  },
+  {
+    id: 'agent-tool-calling',
+    category: 'refactoring',
+    label: "AI Agent with Tool Calling",
+    stack: "Agents · Tools",
+    prompt:
+      "Build an agent loop with typed tool definitions, argument validation, step and token limits, error recovery, and an audit log.",
+    keywords: ["agent", "tool", "calling"],
+  },
+  {
+    id: 'local-llm-integration',
+    category: 'refactoring',
+    label: "Local LLM Integration",
+    stack: "Ollama · Streaming",
+    prompt:
+      "Integrate a local Ollama model into an app with streaming, cancellation, timeouts, context limits, and graceful offline handling.",
+    keywords: ["local", "llm", "integration"],
+  },
+  {
+    id: 'spec-to-tasks',
+    category: 'refactoring',
+    label: "Spec to Implementation Plan",
+    stack: "Planning · AI Workflow",
+    prompt:
+      "Turn a feature request into a short spec with acceptance criteria, small implementation tasks, edge cases, and open questions.",
+    keywords: ["spec", "to", "tasks"],
   },
 ];
 

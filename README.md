@@ -46,6 +46,20 @@ If npm also warns that `esbuild` has an install script not covered by `allowScri
 
 Tested on Linux with Node 22: 0 vulnerabilities, and the build and tests passed (December 2026).
 
+## Coding task starters
+
+A new coding session offers 70 task templates. Pick a category or use the filter box, then edit the prompt before sending. Templates are defined in `src/lib/codingStarters.ts`.
+
+| Category | Tasks | Recently added |
+| --- | --- | --- |
+| APIs & Design | 7 | GraphQL Schema & Resolvers, Build an MCP Server, OpenAPI Contract-First API, Real-Time Streaming API |
+| Frontend | 9 | Next.js Server Components, Forms & Client Validation, Responsive Design System, Vue / Angular Component, Offline-First PWA, Streaming AI Chat UI |
+| Backend | 10 | Node.js Service, Java Spring Boot Service, C# / .NET Web API, Python FastAPI Service, Event-Driven Consumer, Caching & Rate Limiting |
+| Data & SQL | 7 | RAG Retrieval Pipeline, Data Modelling, Data Analysis Script, ORM & N+1 Fix |
+| Testing & Debug | 20 | Verify AI-Generated Code, API Contract Testing |
+| Security & Ops | 8 | Kubernetes Deployment, Infrastructure as Code, Dependency & Supply-Chain Audit, Prompt Injection Defense, Incident Runbook |
+| Refactor & AI | 9 | Framework Upgrade Plan, JavaScript to TypeScript, Explain an Unfamiliar Codebase, AI Agent with Tool Calling, Local LLM Integration, Spec to Implementation Plan |
+
 ## Is the local LLM up?
 
 The web page loading only proves the *web server* is up. Two places tell you about the *LLM*:
