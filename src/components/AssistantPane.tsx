@@ -1867,7 +1867,7 @@ export const AssistantPane: React.FC<AssistantPaneProps> = ({
                       Connect Your Local Model
                     </h3>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                      Run free open-weight Gemma 4, Gemma 3n, Gemma 3, or CodeGemma completely offline via Ollama (<code className="font-mono">127.0.0.1:11434</code>) or llama.cpp / LM Studio (<code className="font-mono">127.0.0.1:1234</code>).
+                      Run free open-weight Gemma, Qwen, DeepSeek or Mistral models completely offline via Ollama (<code className="font-mono">127.0.0.1:11434</code>) or llama.cpp / LM Studio (<code className="font-mono">127.0.0.1:1234</code>).
                     </p>
                   </div>
                   <button

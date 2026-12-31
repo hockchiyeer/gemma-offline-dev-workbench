@@ -484,7 +484,7 @@ async function defaultInstall(
   onPhase: (phase: SetupPhase, message: string, pct: number | null) => void,
   signal: AbortSignal
 ): Promise<void> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemmavault-setup-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'localvault-setup-'));
   const file = path.join(dir, 'OllamaSetup.exe');
   try {
     onPhase('downloading-installer', 'Downloading the official Ollama installer…', 0);

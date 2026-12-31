@@ -339,6 +339,9 @@ LocalVault connects directly to locally installed **open-weight** open-weight mo
 | \`gemma4:e2b\` | Ultra-lightweight edge & low-RAM devices | ~3–4 GB VRAM/RAM |
 | \`gemma3n:e4b\` | Multimodal-ready efficient local model | ~5 GB VRAM/RAM |
 | \`gemma3:12b\` | Proven Gemma 3 coding & test generation | ~9 GB VRAM/RAM |
+| \`qwen3.5:4b\` | Qwen general coding | ~8 GB RAM |
+| \`ministral-3:3b\` | Compact Mistral model | ~8 GB RAM |
+| \`deepseek-r1:1.5b\` | Very light DeepSeek reasoning model | ~4 GB RAM |
 | \`codegemma:7b\` | Dedicated code completion and FIM tasks | ~6 GB VRAM/RAM |
 
 ## Option 1: Ollama (Recommended)
@@ -353,7 +356,7 @@ npm run setup:models
 
 ## Option 2: LM Studio or llama.cpp Server
 
-Start an OpenAI-compatible local endpoint with any GGUF build of Gemma 4 or Gemma 3:
+Start an OpenAI-compatible local endpoint with any GGUF build of a supported open-weight model:
 
 \`\`\`bash
 llama-server -m gemma-4-e4b-it-Q4_K_M.gguf --port 1234 --ctx-size 8192

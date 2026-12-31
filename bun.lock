@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "gemmavault",
+      "name": "openweight-llm-offline-dev-workbench",
       "dependencies": {
         "@fontsource/dm-sans": "^5.3.0",
         "@fontsource/jetbrains-mono": "^5.3.0",

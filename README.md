@@ -1,15 +1,17 @@
 # LocalVault
 
-Offline-first, self-sustaining coding workbench powered by locally installed **open-weight** open-weight models (`gemma4`, `gemma3`, `gemma2`, `codegemma`) with an encrypted **IndexedDB** local database for code snippets, project documentation, and chat history.
+Repository: `openweight-llm-offline-dev-workbench`
+
+Offline-first, self-sustaining coding workbench powered by locally installed open-weight models (Gemma, Qwen, DeepSeek and Mistral) with an encrypted **IndexedDB** local database for code snippets, project documentation, and chat history.
 
 ## Features
 
 - **100% Offline & Local AI**: Connects exclusively to loopback inference servers (`127.0.0.1` / `localhost`) via Ollama or OpenAI-compatible runtimes (`llama.cpp`, LM Studio). No cloud API keys or paid subscriptions required.
-- **Automatic Gemma Ranking**: Detects locally installed models and auto-selects the most capable one by blending generation and size (newest generation wins at equal size; Gemma 4 12B ≈ Gemma 3 27B class, so a large older model can still beat a tiny new one). Embedding/safety variants (`embeddinggemma`, `shieldgemma`) are never auto-selected, and future `gemma5+` tags rank automatically.
+- **Automatic Model Ranking**: Detects locally installed models and auto-selects one using a rough weighting of family, generation and size. It favours larger, newer models, which may be the slowest on a CPU, so you can choose another in Runtime settings. Embedding, safety and Ollama cloud tags are never auto-selected.
 - **Encrypted Local Database**: Stores snippets, Markdown docs, projects, and chat sessions in IndexedDB with optional **AES-256-GCM** encryption (`PBKDF2-SHA256`, 600,000 iterations, strict v2 per-record AAD binding, auto-lock timeout, passphrase rotation, and `.gvbackup` portable backups).
 - **Live Local-LLM Status Bar**: A bar under the header on every tab says whether the local LLM is up, starting, installing, or down, with the model name and Ollama version, so a loaded web page is never mistaken for a working AI. On phone screens, details collapse behind a tap toggle to preserve editor height. See [Is the local LLM up?](#is-the-local-llm-up).
 - **Versioned Snippet Lineage & AI Actions**: One-tap **Explain**, **Debug**, **Refactor**, **Expand** and **Unit Tests** on any snippet. Code the model returns is saved beneath the source snippet as traceable child versions (`v2`, `v3`, …) with the action, model, time and prompt recorded. See [Snippet lineage & AI actions](#snippet-lineage--ai-actions).
-- **Reasoning You Can See and Control**: Gemma 4 "thinks" before it answers. The chat shows live progress (loading, reasoning, generating, with elapsed seconds) and a collapsible **Show reasoning** trace that is saved with each reply. **Runtime settings → Reasoning (Ollama)** can switch thinking off for much faster answers on CPU-only PCs. See [Slow or stuck answers](#slow-or-stuck-answers).
+- **Reasoning You Can See and Control**: Some models "think" before they answer. The chat shows live progress (loading, reasoning, generating, with elapsed seconds) and a collapsible **Show reasoning** trace that is saved with each reply. **Runtime settings → Reasoning (Ollama)** can switch thinking off for much faster answers on CPU-only PCs. See [Slow or stuck answers](#slow-or-stuck-answers).
 - **Project Folder Context (`@`-Mentions & Live Index)**: Attach a local repo directly to any coding chat via the Node server (with real-time incremental file watching and Git status/diff) or directly in the browser via the File System Access API / folder snapshot fallback in standalone PWAs and embedded previews. See [Working with a local project folder](#working-with-a-local-project-folder).
 - **Responsive Desktop & Mobile PWA**: Installable standalone Progressive Web App with bundled offline fonts (`Plus Jakarta Sans`, `DM Sans`, `JetBrains Mono`), dual light/dark themes, multi-category coding starter templates with automatic session naming, and phone-friendly editor headers with collapsible `Tools & AI` drawers so the code and Markdown editors stay usable on small screens.
 
@@ -168,7 +170,7 @@ Prefer **llama.cpp / LM Studio**? Start an OpenAI-compatible server (`llama-serv
 
 Open a snippet and use **Tools & AI** (on phones) or the toolbar (on larger screens). Each action sends the snippet to AI with a ready-made prompt, then files what comes back:
 
-| Action | Asks Gemma to | Reply saved as child snippet? |
+| Action | Asks the model to | Reply saved as child snippet? |
 | --- | --- | --- |
 | **Explain** | Walk through the code step by step and note edge cases. | **No.** Explanations quote small fragments, not a new version. Save any fragment yourself with the code block's **Save Snippet** button. |
 | **Debug** | Audit for bugs, race conditions and security flaws, and return a fixed version. | Yes |
@@ -210,17 +212,17 @@ the meter are there to manage that.
 
 ## Reviewing AI edits (Edit mode)
 
-Instead of rewriting a whole snippet, Gemma can propose **small, reviewable changes**:
+Instead of rewriting a whole snippet, the model can propose **small, reviewable changes**:
 
 1. Attach a snippet and switch **Edit mode** on above the composer, or use **Edit…** in the Snippets tab, then
    describe the change.
-2. Gemma answers with `SEARCH`/`REPLACE` blocks (exact lines to find, and what to put there). Each change is
+2. The model answers with `SEARCH`/`REPLACE` blocks (exact lines to find, and what to put there). Each change is
    located in the snippet's *current* code: exact match first, then ignoring whitespace (re-indenting the new
    lines to fit), then a close match for small misquotes. Ambiguous or missing matches are reported, never guessed.
 3. A review card under the reply shows every change as a diff with its line range and match quality. Untick any
    change you don't want, then choose **Save as new version** (keeps the original; the new version can be compared
    with its parent via **Compare with parent**) or **Apply to original** (with **Undo**).
-4. If some blocks don't match, Gemma is asked once, automatically, to re-send just those against the current code;
+4. If some blocks don't match, the model is asked once, automatically, to re-send just those against the current code;
    you can ask again from the card.
 
 Safety: nothing is written until you click. *Apply* is refused if the snippet changed since the preview, *Undo* is
@@ -251,7 +253,7 @@ Safety: server folder access is disabled when exposed over LAN (`HOST=0.0.0.0`) 
 
 ## Slow or stuck answers
 
-Gemma 4 normally *reasons* before it writes the answer. On a CPU-only machine that phase can take minutes for a simple question, so the chat shows what it is doing while you wait:
+Some models *reason* before they write the answer. On a CPU-only machine that phase can take minutes for a simple question, so the chat shows what it is doing while you wait:
 
 | Chat shows | Meaning |
 | --- | --- |
